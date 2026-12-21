@@ -8,3 +8,4 @@ Image actions reproduce the behaviour in PureRef's handbook (Arrange, Align, Nor
 - By order uses selection order as the Canvas stand-in for PureRef's hierarchy order.
 - Group membership is geometric in Canvas, so after an image action each touched group is fitted to everything inside it, standing in for PureRef groups that adjust to their content. A group that grows can take in a nearby card.
 - Addition order is kept in plugin data rather than in `.canvas` files, so canvases stay native. It is kept when a canvas is deleted, so a canvas restored from the trash gets its order back, much as a PureRef scene keeps its own data.
+- PureRef copies an image with Ctrl+C. Canvas already uses Ctrl+C to copy cards, and taking it over would break copying cards between canvases, so Copy image is a menu item and a command that people can bind to their own hotkey. It copies only when exactly one image is selected, because the clipboard holds one image.

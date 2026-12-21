@@ -114,6 +114,7 @@ nativeTest('image actions', async t => {
       check(rootTitles.filter(value => value === label).length === 1, label + ': appears once');
       check(item.submenu.items.filter(item => title(item)).length === expected, label + ': contains all expected controls');
     }
+    check(!rootTitles.includes('Copy image'), 'Copy image is not offered for several images');
     check(rootTitles.includes('Zoom to selection') && rootTitles.includes('Edit label') && rootTitles.includes('Remove'), 'All native group menu entries retained');
     await wait(30);
   } finally { menu?.hide(); }
@@ -121,4 +122,27 @@ nativeTest('image actions', async t => {
   check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'Read-only mode disables all 18 image commands');
   canvas.setReadonly(false); select([]);
   check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'All image commands remain selection-based');
+  // Copy image puts an SVG on the clipboard as a PNG at its natural size, then the previous clipboard comes back.
+  const saved = await navigator.clipboard.read().catch(() => []);
+  try {
+    await navigator.clipboard.writeText('canvas-art-ref copy check');
+    canvas.setReadonly(true); select(['outside']);
+    const copy = app.commands.commands['canvas-art-ref:copy-image'];
+    check(copy.checkCallback(true), 'Copy image is available for one image on a read-only canvas');
+    copy.checkCallback(false);
+    let png;
+    for (let attempt = 0; attempt < 60 && !png; attempt++) {
+      await wait(50);
+      const [item] = await navigator.clipboard.read();
+      if (item?.types.includes('image/png')) png = await item.getType('image/png');
+    }
+    check(!!png, 'Copy image puts a PNG on the system clipboard');
+    const bitmap = await createImageBitmap(png);
+    check(bitmap.width === 400 && bitmap.height === 200, 'The copied PNG has the natural size of the SVG');
+    select(['a', 'b']);
+    check(!copy.checkCallback(true), 'Copy image is unavailable for several images');
+  } finally {
+    canvas.setReadonly(false); select([]);
+    if (saved.length) await navigator.clipboard.write(saved).catch(() => {}); else await navigator.clipboard.writeText('');
+  }
 });

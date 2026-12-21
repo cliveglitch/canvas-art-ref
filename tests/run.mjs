@@ -3,6 +3,7 @@ import './canvas-data.mjs';
 import './layout-plan.mjs';
 import './image-sizes.mjs';
 import './image-actions.mjs';
+import './copy-image.mjs';
 import './plugin-data.mjs';
 import './settings-tab.mjs';
 import './storage-routing.mjs';

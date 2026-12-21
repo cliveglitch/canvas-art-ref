@@ -27,6 +27,12 @@ Create an Obsidian group or make a selection with your cursor and right click it
 
 **Optimize group** fits a group around everything fully inside it, including notes and nested groups, without moving its contents.
 
+## Copy image
+
+Right-click a single image and choose **Copy image** to put it on the system clipboard, ready to paste into a painting app, chat or browser. It is also the **Copy selected image** command, so you can give it a hotkey in **Settings → Hotkeys**. Ctrl+C stays Canvas's own copy of cards.
+
+Images are copied as PNG at their full resolution. Animated GIFs copy their first frame.
+
 ## Asset folders
 
 ![The Canvas folders dialog](docs/images/canvas-folders.png)

@@ -4,6 +4,7 @@ import { ObsidianCanvas } from './canvas/adapter';
 import { AdditionOrder } from './canvas/addition-order';
 import { ImageActions } from './canvas/image-actions';
 import { CanvasIntegration } from './canvas/integration';
+import { CopyImage } from './canvas/copy-image';
 import { StorageRouting } from './storage/routing';
 import { CanvasArtRefSettingsTab } from './ui/settings';
 
@@ -21,9 +22,13 @@ export default class CanvasArtRefPlugin extends Plugin {
     this.actions = new ImageActions(this.app, this.pluginData, additions, canvas);
     this.register(() => this.actions.stop());
     new StorageRouting(this.app, this.pluginData, canvas);
+    // Subscribed before the image action menus, so Copy image comes first.
+    const copy = new CopyImage(this.app, canvas);
+    this.register(() => copy.stop());
+    canvas.onContextMenu((menu, board, clicked) => copy.menu(menu, board, clicked));
     const integration = this.addChild(new CanvasIntegration(this.app, this.pluginData, this.actions, canvas));
     this.addChild(canvas);
     this.addSettingTab(new CanvasArtRefSettingsTab(this, this.pluginData));
-    for (const command of [...this.actions.commands(), ...integration.commands()]) this.addCommand(command);
+    for (const command of [...this.actions.commands(), ...integration.commands(), copy.command()]) this.addCommand(command);
   }
 }
