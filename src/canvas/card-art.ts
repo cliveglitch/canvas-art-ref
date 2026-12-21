@@ -57,7 +57,7 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
     const toCanvas = (rect: DOMRect): Rect => ({ x: rect.left - stageAt.left + origin.x, y: rect.top - stageAt.top + origin.y, width: rect.width, height: rect.height });
     for (const node of nodes) {
       const { element, labels, media: box } = built.get(node.id)!;
-      if (box) media.set(node.id, toCanvas(box.getBoundingClientRect()));
+      if (box?.getClientRects().length) media.set(node.id, toCanvas(box.getBoundingClientRect()));
       // A card a theme hides entirely has no boxes; it still takes up its place on the canvas.
       const parts = [element, ...labels].filter(part => part.getClientRects().length).map(part => toCanvas(part.getBoundingClientRect()));
       extents.set(node.id, parts.length ? bounds(parts) : node);
@@ -189,7 +189,9 @@ class Painter {
     const visible = !clip || intersects(outer, clip);
     // In-flow content lies within its element, so an element outside the visible area has nothing to show.
     // So does a container that clips its content to itself.
-    if (!visible && (style.position === 'static' || style.overflow !== 'visible')) return;
+    // An element with no size of its own, such as a display: contents wrapper, can still hold visible content.
+    const sized = outer.width > 0 && outer.height > 0;
+    if (!visible && (style.overflow !== 'visible' || (style.position === 'static' && sized))) return;
     const lines = style.textDecorationLine, color = style.textDecorationColor || style.color;
     const own: Decorations = {
       underline: lines.includes('underline') ? color : decorations.underline,

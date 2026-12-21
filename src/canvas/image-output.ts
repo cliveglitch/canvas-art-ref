@@ -84,7 +84,7 @@ export function liveOutput(app: App): ImageOutput {
           if (layer.framed) cards?.paint(context, layer.id);
           const blob = await next!;
           next = bytes(++index);
-          // Shrunk at decode when drawn smaller than its natural size, so large photos never decode in full; never enlarged there.
+          // Shrunk at decode when drawn smaller than its natural size, so only a drawn-size bitmap is kept while drawing; never enlarged there.
           const drawn = { width: Math.max(1, Math.round(layer.width * scale)), height: Math.max(1, Math.round(layer.height * scale)) };
           const shrink = drawn.width < layer.natural.width && drawn.height < layer.natural.height ? drawn : undefined;
           const source = await decode(blob, layer.file, shrink);

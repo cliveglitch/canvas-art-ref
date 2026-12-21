@@ -41,3 +41,17 @@ test('large batches show progress, and a missing image is reported by its path',
   assert.equal(notices.at(-1), 'Reading image sizes… 60/60');
   await assert.rejects(sizes.measure(['missing.png']), /An image is missing: missing\.png/);
 });
+
+test('a failed read waits for the reads already in flight before reporting', async () => {
+  const files = new Map(['bad.png', 'slow.png'].map(path => [path, new TFile(path, { mtime: 1, size: 1 })]));
+  const app = { vault: { getAbstractFileByPath: path => files.get(path) } };
+  let slowDone = false;
+  const sizes = new ImageSizes(app, async file => {
+    if (file.path === 'bad.png') throw new Error('Could not load image: bad.png');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    slowDone = true;
+    return { width: 1, height: 1 };
+  });
+  await assert.rejects(sizes.measure(['bad.png', 'slow.png']), /bad\.png/);
+  assert.equal(slowDone, true);
+});

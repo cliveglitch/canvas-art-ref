@@ -152,6 +152,9 @@ nativeTest('image actions', async t => {
     let bitmap = await copied(command);
     check(bitmap.width === 400 && bitmap.height === 200, 'Copy image puts the SVG on the clipboard as a PNG at its natural size');
     select(['group']);
+    // The expected sizes below assume cards are drawn at the default size limit, whatever the saved settings; the harness restores them.
+    await t.plugin().pluginData.setCopyCards(true);
+    await t.plugin().pluginData.setCopyLimit(4096);
     // a shows its 400-pixel-wide SVG 180 wide, the sharpest of the three, so the 1100 × 900 group is drawn at 20/9.
     // With cards on, the group's name and the image frames are drawn too. a's image fills the 172 × 82 box inside its frame,
     // which makes it sharper still, and the name reaches 34.5 above the group.

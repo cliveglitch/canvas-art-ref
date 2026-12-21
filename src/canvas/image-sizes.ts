@@ -18,8 +18,9 @@ export class ImageSizes {
     const progress = pending.length > 50 ? new Notice(`Reading image sizes… 0/${pending.length}`, 0) : undefined;
     let next = 0, done = 0;
     try {
-      // Keep a fixed number of loads in flight, starting the next as soon as one finishes.
-      await Promise.all(Array.from({ length: Math.min(16, pending.length) }, async () => {
+      // Keep a fixed number of loads in flight, starting the next as soon as one finishes. After a failure no new load
+      // starts, and the ones in flight finish before the error is reported, so a retry never overlaps them.
+      const workers = await Promise.allSettled(Array.from({ length: Math.min(16, pending.length) }, async () => {
         while (next < pending.length) {
           const file = pending[next++]!;
           try { this.cache.set(file.path, { stamp: stamp(file), size: await this.load(file) }); }
@@ -27,6 +28,7 @@ export class ImageSizes {
           progress?.setMessage(`Reading image sizes… ${++done}/${pending.length}`);
         }
       }));
+      for (const worker of workers) if (worker.status === 'rejected') throw worker.reason;
     } finally { progress?.hide(); }
     return new Map(files.map(file => [file.path, this.cache.get(file.path)!.size]));
   }
