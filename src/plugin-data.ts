@@ -10,11 +10,13 @@ interface State extends Folders {
   gap: number;
   /** Longest side of a copied composite, in pixels. */
   copyLimit: number;
+  /** Whether Copy as one image draws cards and groups, not only images. */
+  copyCards: boolean;
   normalizeSource: SizeSource;
   imageOrder: Record<string, string[]>;
   canvases: Record<string, Partial<Folders>>;
 }
-const initial = (): State => ({ images: '', notes: '', gap: 24, copyLimit: 4096, normalizeSource: 'average', imageOrder: {}, canvases: {} });
+const initial = (): State => ({ images: '', notes: '', gap: 24, copyLimit: 4096, copyCards: true, normalizeSource: 'average', imageOrder: {}, canvases: {} });
 export const gapLimits = { min: 0, max: 200 } as const;
 // Chromium cannot export a drawing larger than 16384 pixels square.
 export const copyLimits = { min: 256, max: 16384 } as const;
@@ -75,6 +77,7 @@ export class PluginData extends Component {
       Object.assign(result, validFolders(value));
       if (typeof value.gap === 'number' && Number.isFinite(value.gap)) result.gap = Math.max(gapLimits.min, Math.min(gapLimits.max, value.gap));
       if (typeof value.copyLimit === 'number' && Number.isFinite(value.copyLimit)) result.copyLimit = Math.round(Math.max(copyLimits.min, Math.min(copyLimits.max, value.copyLimit)));
+      if (typeof value.copyCards === 'boolean') result.copyCards = value.copyCards;
       if (value.canvases && typeof value.canvases === 'object') {
         for (const [path, entry] of Object.entries(value.canvases)) {
           if (path.endsWith('.canvas') && entry && typeof entry === 'object') result.canvases[path] = validFolders(entry as Record<string, unknown>);
@@ -88,6 +91,7 @@ export class PluginData extends Component {
   get defaults(): Folders { return { images: this.state.images, notes: this.state.notes }; }
   get gap(): number { return this.state.gap; }
   get copyLimit(): number { return this.state.copyLimit; }
+  get copyCards(): boolean { return this.state.copyCards; }
   get sizeSource(): SizeSource { return this.state.normalizeSource; }
   /** The folders new files for a canvas use: its canvas folders, each inheriting the default when blank. */
   folders(canvasPath: string): Folders {
@@ -112,6 +116,10 @@ export class PluginData extends Component {
   }
   setCopyLimit(value: number): Promise<void> {
     this.state.copyLimit = copyLimitSetting(value);
+    return this.save();
+  }
+  setCopyCards(value: boolean): Promise<void> {
+    this.state.copyCards = value;
     return this.save();
   }
   setSizeSource(source: SizeSource): Promise<void> {

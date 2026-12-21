@@ -150,8 +150,20 @@ nativeTest('image actions', async t => {
     check(bitmap.width === 400 && bitmap.height === 200, 'Copy image puts the SVG on the clipboard as a PNG at its natural size');
     select(['group']);
     // a shows its 400-pixel-wide SVG 180 wide, the sharpest of the three, so the 1100 × 900 group is drawn at 20/9.
+    // With cards on, the group's name and the image frames are drawn too. a's image fills the 172 × 82 box inside its frame,
+    // which makes it sharper still, and the name reaches 34.5 above the group.
+    const framed = 400 / 164, label = 34.5;
     bitmap = await copied(command);
-    check(bitmap.width === 2444 && bitmap.height === 2000, 'Copy as one image frames the group at the sharpest image\'s resolution');
+    check(bitmap.width === Math.round(1100 * framed) && bitmap.height === Math.round((900 + label) * framed), 'Copy as one image makes room for the group name above the group');
+    const at = (x, y) => pixel(bitmap, x * framed, (y + label) * framed);
+    check(pixel(bitmap, 12, 12)[3] === 255, 'The group name is drawn');
+    check(at(1, 450)[3] === 255, 'The group frame is drawn');
+    check(at(890, 700)[3] === 255, 'The text card is drawn');
+    check(same(at(390, 345).slice(0, 3), [111, 155, 154]), 'The image is drawn inside its frame');
+    check(at(301, 345)[3] === 255 && !same(at(301, 345).slice(0, 3), [111, 155, 154]), 'The image frame is drawn around it');
+    await t.plugin().pluginData.setCopyCards(false);
+    bitmap = await copied(command);
+    check(bitmap.width === 2444 && bitmap.height === 2000, 'With cards off, Copy as one image frames the group at the sharpest image\'s resolution');
     check(same(pixel(bitmap, 390 * 20 / 9, 345 * 20 / 9), [111, 155, 154, 255]), 'Copy as one image draws each image where its card is');
     check(pixel(bitmap, 10, 10)[3] === 0, 'Copy as one image leaves the space around images transparent');
     await t.plugin().pluginData.setCopyLimit(512);

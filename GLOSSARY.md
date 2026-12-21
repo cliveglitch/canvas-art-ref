@@ -56,7 +56,7 @@ Putting the one selected image on the system clipboard as a PNG at its natural s
 _Avoid_: copy (alone), which in Canvas means copying cards
 
 **Copy as one image**:
-Putting the selected images on the system clipboard as one PNG, laid out as they appear on the canvas and framed by them and any selected groups. Other cards are left out. Its resolution matches the sharpest image, capped by a size setting.
+Putting the selection on the system clipboard as one PNG that looks like the canvas: selected images and cards, and selected groups with everything fully inside them, each drawn in the theme's canvas styles with its frame and name. A setting limits it to the images alone. Its resolution matches the sharpest image, capped by a size setting.
 _Avoid_: screenshot, export, which suggest capturing the screen or saving a file
 
 ## Asset folders

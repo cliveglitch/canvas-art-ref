@@ -1,6 +1,7 @@
 import { Modal, Notice, PluginSettingTab, Setting, type App, type Plugin, type SettingDefinitionItem } from 'obsidian';
 import { copyLimitSetting, copyLimits, folderSetting, gapLimits, gapSetting, type Folders, type PluginData } from '../plugin-data';
 
+const copyCardsDesc = 'Copy as one image draws the selection as it looks on the canvas: text cards, notes and links, group frames and names, and image frames and file names. Turn off to copy only the images.';
 const copyLimitDesc = `Longest side, in pixels, of the picture Copy as one image makes, from ${copyLimits.min} to ${copyLimits.max}. Larger pictures take longer to copy and paste.`;
 import { ensureFolder } from '../storage/folders';
 
@@ -54,14 +55,16 @@ export class CanvasArtRefSettingsTab extends PluginSettingTab {
       folder('images', 'Images folder', 'New pasted and dropped images. Existing vault images stay in place.'),
       folder('notes', 'Notes folder', 'New Markdown notes. Text cards stay in the canvas.'),
       { name: 'Image spacing', desc: 'Spacing for image arrangements and distribution, from 0 to 200 canvas pixels.', control: { type: 'number', key: 'gap', min: gapLimits.min, max: gapLimits.max, validate: value => problem(() => gapSetting(value)) } },
+      { name: 'Copy cards and groups', desc: copyCardsDesc, control: { type: 'toggle', key: 'copyCards' } },
       { name: 'Copy as one image size', desc: copyLimitDesc, control: { type: 'number', key: 'copyLimit', min: copyLimits.min, max: copyLimits.max, validate: value => problem(() => copyLimitSetting(value)) } },
     ];
   }
-  getControlValue(key: string): unknown { return key === 'gap' ? this.data.gap : key === 'copyLimit' ? this.data.copyLimit : this.data.defaults[key as keyof Folders]; }
+  getControlValue(key: string): unknown { return key === 'gap' ? this.data.gap : key === 'copyLimit' ? this.data.copyLimit : key === 'copyCards' ? this.data.copyCards : this.data.defaults[key as keyof Folders]; }
   async setControlValue(key: string, value: unknown): Promise<void> {
     const folders = this.data.defaults;
     if (key === 'gap') return this.data.setDefaults(folders, value as number);
     if (key === 'copyLimit') return this.data.setCopyLimit(value as number);
+    if (key === 'copyCards') return this.data.setCopyCards(value as boolean);
     folders[key as keyof Folders] = value as string;
     await this.data.setDefaults(await validate(this.app, folders), this.data.gap);
   }
@@ -73,6 +76,7 @@ export class CanvasArtRefSettingsTab extends PluginSettingTab {
     fields(this.containerEl, values);
     let gap = String(this.data.gap);
     new Setting(this.containerEl).setName('Image spacing').setDesc('Spacing for image arrangements and distribution, from 0 to 200 canvas pixels.').addText(text => text.setValue(gap).onChange(value => gap = value));
+    new Setting(this.containerEl).setName('Copy cards and groups').setDesc(copyCardsDesc).addToggle(toggle => toggle.setValue(this.data.copyCards).onChange(value => this.data.setCopyCards(value).catch(() => new Notice('Could not save settings.'))));
     let limit = String(this.data.copyLimit);
     new Setting(this.containerEl).setName('Copy as one image size').setDesc(copyLimitDesc).addText(text => text.setValue(limit).onChange(value => limit = value));
     new Setting(this.containerEl).addButton(button => button.setButtonText('Save defaults').setCta().onClick(async () => {

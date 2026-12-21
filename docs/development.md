@@ -22,7 +22,7 @@ Each script works only inside its own folder under `Canvas Art Ref tests/` at th
 
 ## Canvas internals
 
-Canvas's live editing API is undocumented. The plugin uses 1.12.3 API typings and has been tested in Obsidian 1.15.1; native integration may require maintenance after app updates. Every use of Canvas, importer and menu internals lives in `src/canvas/adapter.ts`; node tests replace it with the in-memory adapter in `tests/fakes.mjs`, and the native checks verify the real one. Mobile-compatible APIs are used, but testing on physical iOS and Android devices is still needed.
+Canvas's live editing API is undocumented. The plugin uses 1.12.3 API typings and has been tested in Obsidian 1.15.1; native integration may require maintenance after app updates. Every use of Canvas, importer and menu internals lives in `src/canvas/adapter.ts`, except Canvas's CSS class names, which `src/canvas/card-art.ts` gives hidden copies of cards so Copy as one image draws them in the theme's styles; node tests replace it with the in-memory adapter in `tests/fakes.mjs`, and the native checks verify the real one. Mobile-compatible APIs are used, but testing on physical iOS and Android devices is still needed.
 
 ## Releasing
 

@@ -67,3 +67,4 @@ export function debounce(callback, timeout = 0) {
   debounced.cancel = () => { clearTimeout(timer); pending = undefined; return debounced; };
   return debounced;
 }
+export const MarkdownRenderer = { async render() {} };

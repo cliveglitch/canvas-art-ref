@@ -3,22 +3,32 @@ import { test } from 'node:test';
 import { api } from './bundle.mjs';
 import { memoryCanvas, pluginData } from './fakes.mjs';
 
-const { CopyImage, ImageSizes, planComposite, obsidian: { TFile, notices } } = api;
+const { CopyImage, ImageSizes, compositeContents, planComposite, obsidian: { TFile, notices } } = api;
 const image = (id, x = 0, y = 0, width = 100, height = 100) => ({ id, x, y, width, height, type: 'file', file: id + '.png' });
-const group = (id, x, y, width, height) => ({ id, type: 'group', label: id, x, y, width, height });
+const group = (id, x, y, width, height, label = id) => ({ id, type: 'group', label, x, y, width, height });
+const text = (id, x = 0, y = 0, width = 100, height = 100) => ({ id, type: 'text', text: id, x, y, width, height });
 
-/** Copy image over the in-memory canvas, with every image 200 × 200, recording what reaches the clipboard. `missing` files are not in the vault. */
-async function fixture({ missing = [], fail, limit } = {}) {
+/**
+ * Copy image over the in-memory canvas, with every image 200 × 200. The output records what reaches the clipboard:
+ * a file's path, or a drawn composite. Cards lay out at their bounds, and group labels take 30 pixels above the group.
+ */
+async function fixture({ missing = [], fail, settings = {} } = {}) {
   const canvas = memoryCanvas();
-  const { data } = await pluginData(limit ? { copyLimit: limit } : {});
+  const { data } = await pluginData(settings);
   const app = { vault: { getAbstractFileByPath: path => missing.includes(path) ? null : new TFile(path) } };
-  const copied = [];
-  const clipboard = {
-    async file(file) { if (fail) throw new Error(fail); copied.push(file.path); },
-    async composite(composite) { if (fail) throw new Error(fail); copied.push(composite); },
+  const copied = [], laidOut = [], disposed = [];
+  const output = {
+    async write(png) { if (fail) throw new Error(fail); copied.push(await png); },
+    async png(file) { return file.path; },
+    async cards(nodes) {
+      laidOut.push(nodes.map(node => node.id));
+      const extents = new Map(nodes.map(node => [node.id, node.type === 'group' ? { x: node.x, y: node.y - 30, width: node.width, height: node.height + 30 } : node]));
+      return { extents, paint() {}, dispose: () => disposed.push(true) };
+    },
+    async draw(composite) { return composite; },
   };
-  const copy = new CopyImage(app, canvas, data, new ImageSizes(app, async () => ({ width: 200, height: 200 })), clipboard);
-  return { canvas, copy, copied };
+  const copy = new CopyImage(app, canvas, data, new ImageSizes(app, async () => ({ width: 200, height: 200 })), output);
+  return { canvas, copy, copied, laidOut, disposed, data };
 }
 /** The menu items Copy image adds, with a way to click each. */
 function menuOf(copy, board, clicked) {
@@ -27,11 +37,11 @@ function menuOf(copy, board, clicked) {
   copy.menu(menu, board, clicked);
   return items;
 }
-const settle = () => new Promise(resolve => setImmediate(resolve));
+const settle = async () => { for (let index = 0; index < 5; index++) await new Promise(resolve => setImmediate(resolve)); };
 
 test('Copy image targets exactly one selected image, including the only image in a selected group', async () => {
   const { canvas, copy } = await fixture();
-  const board = canvas.board([group('g', 0, 0, 500, 500), image('inside', 10, 50), image('a', 600, 0), image('b', 800, 0), { id: 'note', type: 'text', x: 0, y: 600, width: 100, height: 100 }]);
+  const board = canvas.board([group('g', 0, 0, 500, 500), image('inside', 10, 50), image('a', 600, 0), image('b', 800, 0), text('note', 0, 600)]);
   assert.equal(copy.target(board), undefined, 'nothing selected');
   board.selection = new Set(['a', 'note']);
   assert.equal(copy.target(board)?.id, 'a', 'other cards alongside do not count');
@@ -42,51 +52,62 @@ test('Copy image targets exactly one selected image, including the only image in
   assert.equal(copy.target(board)?.id, 'inside');
 });
 
-test('Copy as one image targets several images, or a group with images, and the menu offers each copy only when it applies', async () => {
-  const { canvas, copy } = await fixture();
-  const board = canvas.board([group('g', 0, 0, 500, 500), image('inside', 10, 50), group('empty', 0, 600, 100, 100), image('a', 600, 0), image('b', 800, 0)]);
-  const titles = clicked => menuOf(copy, board, clicked).map(item => item.title);
-  board.selection = new Set(['a']);
-  assert.deepEqual(titles(), ['Copy image']);
-  board.selection = new Set(['a', 'b']);
-  assert.deepEqual(titles(), ['Copy as one image']);
-  assert.deepEqual(copy.compositeTarget(board).images.map(node => node.id), ['a', 'b']);
-  board.selection = new Set(['g']);
-  assert.deepEqual(titles(), ['Copy image', 'Copy as one image'], 'a group frames even a single image');
-  board.selection = new Set(['empty']);
-  assert.deepEqual(titles(), []);
+test('Copy as one image is offered for anything more than one image, and the menu offers each copy only when it applies', async () => {
+  const { canvas, copy, data } = await fixture();
+  const board = canvas.board([group('g', 0, 0, 500, 500), image('inside', 10, 50), group('empty', 0, 600, 100, 100), image('a', 600, 0), image('b', 800, 0), text('note', 1000, 0)]);
+  const titles = ids => { board.selection = new Set(ids); return menuOf(copy, board).map(item => item.title); };
+  assert.deepEqual(titles(['a']), ['Copy image']);
+  assert.deepEqual(titles(['a', 'b']), ['Copy as one image']);
+  assert.deepEqual(titles(['g']), ['Copy image', 'Copy as one image'], 'a group frames even a single image');
+  assert.deepEqual(titles(['a', 'note']), ['Copy image', 'Copy as one image'], 'an image with a card');
+  assert.deepEqual(titles(['note']), ['Copy as one image'], 'a card alone');
+  assert.deepEqual(titles(['empty']), []);
+  await data.setCopyCards(false);
+  assert.deepEqual(titles(['a', 'note']), ['Copy image'], 'with cards off, only images count');
+  assert.deepEqual(titles(['note']), []);
 });
 
-test('the menu items copy, on read-only canvases too', async () => {
-  const { canvas, copy, copied } = await fixture();
-  const board = canvas.board([image('a'), image('b', 200)], { selected: ['b'] });
+test('copying draws groups and cards with their labels, and lays them out only while drawing', async () => {
+  const { canvas, copy, copied, laidOut, disposed } = await fixture();
+  const board = canvas.board([group('g', 0, 0, 400, 300), image('a', 20, 40), text('note', 200, 40), group('inner', 150, 20, 200, 200), image('outside', 600, 0)], { selected: ['g'] });
   board.readonly = true;
-  menuOf(copy, board)[0].click();
+  menuOf(copy, board).find(item => item.title === 'Copy as one image').click();
   await settle();
-  assert.deepEqual(copied, ['b.png']);
-  assert.equal(notices.at(-1), 'Image copied.');
-  board.selection = new Set(['a', 'b']);
-  menuOf(copy, board)[0].click();
-  await settle(); await settle();
-  assert.deepEqual(copied[1], { width: 600, height: 200, draws: [{ file: 'a.png', x: 0, y: 0, width: 200, height: 200 }, { file: 'b.png', x: 400, y: 0, width: 200, height: 200 }] });
-  assert.equal(notices.at(-1), 'Copied as one 600 × 200 image.');
+  assert.deepEqual(laidOut, [['g', 'inner', 'a', 'note']], 'image cards are laid out for their frames');
+  assert.equal(disposed.length, 1);
+  const [composite] = copied;
+  // The label reaches 30 above the group; with a card drawn, the picture is at least twice canvas size.
+  assert.deepEqual([composite.width, composite.height, composite.origin], [800, 660, { x: 0, y: -30 }]);
+  assert.deepEqual(composite.layers.map(layer => layer.kind + ':' + layer.id), ['card:g', 'card:inner', 'image:a', 'card:note'], 'groups behind, then file order');
+  assert.equal(notices.at(-1), 'Copied as one 800 × 660 image.');
 });
 
-test('one command, for one hotkey, copies a single image as itself and several images or a group as one image', async () => {
+test('with cards off, a composite has only images, framed by selected groups', async () => {
+  const { canvas, copy, copied, laidOut } = await fixture({ settings: { copyCards: false } });
+  canvas.board([group('g', 0, 0, 400, 300), image('a', 20, 40), text('note', 200, 40), image('b', 200, 160)], { selected: ['g'] });
+  copy.command().checkCallback(false);
+  await settle();
+  assert.deepEqual(laidOut, []);
+  assert.deepEqual(copied[0].layers.map(layer => layer.id), ['a', 'b']);
+  assert.deepEqual([copied[0].width, copied[0].height], [800, 600]);
+});
+
+test('one command, for one hotkey, copies a single image as itself and anything more as one image', async () => {
   const { canvas, copy, copied } = await fixture();
   const command = copy.command();
   assert.equal(command.id, 'copy-images');
   assert.equal(command.checkCallback(true), false, 'no active canvas');
-  const board = canvas.board([group('g', -50, -50, 200, 200), image('a'), image('b', 200), { id: 'note', type: 'text', x: 400, y: 0, width: 100, height: 100 }], { selected: ['note'] });
+  const board = canvas.board([group('g', -50, -50, 200, 200), image('a'), image('b', 200), text('note', 400, 0)], { selected: [] });
   board.readonly = true;
-  assert.equal(command.checkCallback(true), false, 'no images selected');
-  const run = async ids => { board.selection = new Set(ids); assert.equal(command.checkCallback(false), true); await settle(); await settle(); return copied.at(-1); };
+  assert.equal(command.checkCallback(true), false, 'nothing selected');
+  const run = async ids => { board.selection = new Set(ids); assert.equal(command.checkCallback(false), true); await settle(); return copied.at(-1); };
   assert.equal(await run(['b']), 'b.png');
-  assert.deepEqual([(await run(['a', 'b'])).width, copied.at(-1).height], [600, 200]);
-  assert.deepEqual([(await run(['g'])).width, copied.at(-1).height], [400, 400], 'a group with one image is copied with its frame');
+  assert.equal((await run(['a', 'b'])).width, 600);
+  assert.deepEqual((await run(['note'])).layers, [{ kind: 'card', id: 'note' }]);
+  assert.deepEqual((await run(['g'])).layers.map(layer => layer.id), ['g', 'a'], 'a group with one image is copied with its frame');
 });
 
-test('a missing file or a failed clipboard write shows a notice', async () => {
+test('a missing file or a failed clipboard write shows a notice, and laid-out cards are cleaned up', async () => {
   const { copy, copied } = await fixture({ missing: ['a.png'] });
   await copy.copy(image('a'));
   assert.equal(notices.at(-1), 'The image is missing: a.png');
@@ -94,30 +115,48 @@ test('a missing file or a failed clipboard write shows a notice', async () => {
   const failing = await fixture({ fail: 'This device cannot copy images.' });
   await failing.copy.copy(image('b'));
   assert.equal(notices.at(-1), 'This device cannot copy images.');
-  const board = failing.canvas.board([image('a'), image('b', 200)], { selected: ['a', 'b'] });
+  const board = failing.canvas.board([image('a'), text('note', 200)], { selected: ['a', 'note'] });
   await failing.copy.copyComposite(failing.copy.compositeTarget(board));
   assert.equal(notices.at(-1), 'This device cannot copy images.');
+  assert.equal(failing.disposed.length, 1);
 });
 
 test('a composite matches the sharpest image, capped at the size limit', () => {
   const sizes = new Map([['a.png', { width: 400, height: 200 }], ['b.png', { width: 100, height: 100 }]]);
   const nodes = [image('a', 0, 0, 200, 100), image('b', 300, 0, 100, 100)];
-  const sharp = planComposite(nodes, new Set(['a', 'b']), sizes, 4096);
-  assert.deepEqual([sharp.width, sharp.height], [800, 200], 'a is shown at half its natural size, so the picture is drawn at 2×');
-  assert.deepEqual(sharp.draws[1], { file: 'b.png', x: 600, y: 0, width: 200, height: 200 });
-  const capped = planComposite(nodes, new Set(['a', 'b']), sizes, 400);
+  const contents = compositeContents(nodes, new Set(['a', 'b']), true);
+  const sharp = planComposite(contents, sizes, 4096);
+  assert.deepEqual([sharp.width, sharp.height, sharp.scale], [800, 200, 2], 'a is shown at half its natural size, so the picture is drawn at 2×');
+  assert.deepEqual(sharp.layers[1], { kind: 'image', id: 'b', file: 'b.png', framed: false, x: 300, y: 0, width: 100, height: 100 });
+  const capped = planComposite(contents, sizes, 400);
   assert.deepEqual([capped.width, capped.height], [400, 100]);
+  const low = planComposite(compositeContents([...nodes, text('note', 0, 200)], new Set(['b', 'note']), true), sizes, 4096);
+  assert.equal(low.scale, 2, 'cards are drawn at least at twice canvas size');
 });
 
 test('a composite fits each image in its card, draws in canvas order, and is framed by selected groups', () => {
   const sizes = new Map([['wide.png', { width: 200, height: 100 }], ['top.png', { width: 100, height: 100 }]]);
   // The wide image sits in a square card, so it is centered vertically; top.png is later in the file, so it is drawn last.
-  const nodes = [group('g', -100, -100, 400, 400), { ...image('wide', 0, 0, 100, 100), file: 'wide.png' }, { ...image('top', 50, 50, 100, 100), file: 'top.png' }, { id: 'note', type: 'text', x: 0, y: 0, width: 50, height: 50 }];
-  const composite = planComposite(nodes, new Set(['top', 'g']), sizes, 4096);
-  assert.deepEqual([composite.width, composite.height], [800, 800]);
-  assert.deepEqual(composite.draws, [
-    { file: 'wide.png', x: 200, y: 250, width: 200, height: 100 },
-    { file: 'top.png', x: 300, y: 300, width: 200, height: 200 },
+  const nodes = [group('g', -100, -100, 400, 400), { ...image('wide', 0, 0, 100, 100), file: 'wide.png' }, { ...image('top', 50, 50, 100, 100), file: 'top.png' }, text('note', 0, 0, 50, 50)];
+  const composite = planComposite(compositeContents(nodes, new Set(['top', 'g']), false), sizes, 4096);
+  assert.deepEqual([composite.width, composite.height, composite.origin], [800, 800, { x: -100, y: -100 }]);
+  assert.deepEqual(composite.layers, [
+    { kind: 'image', id: 'wide', file: 'wide.png', framed: false, x: 0, y: 25, width: 100, height: 50 },
+    { kind: 'image', id: 'top', file: 'top.png', framed: false, x: 50, y: 50, width: 100, height: 100 },
   ]);
-  assert.throws(() => planComposite(nodes, new Set(['note']), sizes, 4096), /Select images/);
+  assert.throws(() => planComposite(compositeContents(nodes, new Set(), true), sizes, 4096), /Select images, cards or a group/);
+});
+
+test('with cards on, a selected group brings in its nested groups and the cards fully inside it', () => {
+  const nodes = [group('outer', 0, 0, 500, 500), group('nested', 10, 10, 100, 100), group('across', 450, 450, 200, 200), text('in', 200, 200), text('half', 480, 0), image('img', 300, 300)];
+  const contents = compositeContents(nodes, new Set(['outer']), true);
+  assert.deepEqual([contents.groups, contents.cards, contents.images].map(list => list.map(node => node.id)), [['outer', 'nested'], ['in'], ['img']]);
+});
+
+test('with cards drawn, an image fills the box inside its frame', () => {
+  const sizes = new Map([['a.png', { width: 400, height: 200 }]]);
+  const contents = compositeContents([image('a', 0, 0, 208, 108)], new Set(['a']), true);
+  const composite = planComposite(contents, sizes, 4096, { extents: new Map([['a', { x: 0, y: -20, width: 208, height: 128 }]]), media: new Map([['a', { x: 4, y: 4, width: 200, height: 100 }]]) });
+  assert.deepEqual(composite.layers, [{ kind: 'image', id: 'a', file: 'a.png', framed: true, x: 4, y: 4, width: 200, height: 100 }]);
+  assert.deepEqual([composite.width, composite.height, composite.origin], [416, 256, { x: 0, y: -20 }], 'drawn at the image\'s 2×, with room for its name');
 });

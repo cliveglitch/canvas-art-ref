@@ -33,9 +33,13 @@ Right-click a single image and choose **Copy image** to put it on the system cli
 
 Images are copied as PNG at their full resolution. Animated GIFs copy their first frame.
 
-Select several images or a group and choose **Copy as one image** to copy them as a single picture, laid out as they are on the canvas. A group is copied with its full frame. Text cards and notes are left out, and empty space is transparent. The picture matches the resolution of the sharpest image, up to the **Copy as one image size** setting (4096 pixels on the longest side by default). Larger sizes take longer to copy and paste.
+Select several images, cards or a group and choose **Copy as one image** to copy them as a single picture that looks like the canvas: group frames and names, image frames and file names, and text cards, notes and links in your theme's colors. A group brings everything fully inside it. Empty space is transparent.
 
-Both are the **Copy selected images** command, so one hotkey, set in **Settings → Hotkeys**, does either: a single image is copied as itself, and several images or a group as one image.
+- Card text keeps its headings, emphasis, lists, checkboxes, quotes and code. Images and other media embedded in notes, note properties, and link previews are left out; a link card shows its address.
+- Turn off **Copy cards and groups** in settings to copy only the images, without frames or names.
+- The picture matches the resolution of the sharpest image, and is at least twice canvas size when it has cards, up to the **Copy as one image size** setting (4096 pixels on the longest side by default). Larger sizes take longer to copy and paste.
+
+Both are the **Copy selected images** command, so one hotkey, set in **Settings → Hotkeys**, does either: a single image is copied as itself, and anything more as one image.
 
 ## Asset folders
 

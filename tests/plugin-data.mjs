@@ -103,3 +103,12 @@ test('the Copy as one image size loads clamped to whole pixels and saves only va
   await data.setCopyLimit(8192);
   assert.equal(storage.value.copyLimit, 8192);
 });
+
+test('copying cards and groups is on by default, and the choice is saved', async () => {
+  assert.equal((await pluginData({})).data.copyCards, true);
+  assert.equal((await pluginData({ copyCards: 'no' })).data.copyCards, true);
+  const { data, storage } = await pluginData({ copyCards: false });
+  assert.equal(data.copyCards, false);
+  await data.setCopyCards(true);
+  assert.equal(storage.value.copyCards, true);
+});
