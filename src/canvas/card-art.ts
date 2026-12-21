@@ -141,9 +141,12 @@ const maskOf = (style: CSSStyleDeclaration): string => {
  * Checked tasks whose mark uses the same mask get a tick; Obsidian gives every checked task this mask unless a theme restyles it.
  */
 function completedTickMask(win: Window, board: HTMLElement): string {
-  const sample = board.createDiv('markdown-preview-view markdown-rendered');
+  // Inside a text card built like the others, so theme rules scoped to Canvas cards apply to it too.
+  const sample = board.createDiv('canvas-node');
   try {
-    const item = sample.createEl('ul', { cls: 'contains-task-list has-list-bullet' }).createEl('li', { cls: 'task-list-item is-checked', attr: { 'data-task': 'x' } });
+    const view = sample.createDiv('canvas-node-container').createDiv('canvas-node-content markdown-embed')
+      .createDiv('markdown-embed-content').createDiv('markdown-preview-view markdown-rendered');
+    const item = view.createDiv('markdown-preview-sizer markdown-preview-section').createDiv().createEl('ul', { cls: 'contains-task-list has-list-bullet' }).createEl('li', { cls: 'task-list-item is-checked', attr: { 'data-task': 'x' } });
     const box = item.createEl('input', { cls: 'task-list-item-checkbox', type: 'checkbox' });
     box.checked = true;
     return maskOf(win.getComputedStyle(box, '::after'));
