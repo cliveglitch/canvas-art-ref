@@ -52,3 +52,12 @@ test('a rejected change leaves the settings as they were', async () => {
   assert.equal(data.gap, 30);
   assert.deepEqual(data.defaults, { images: 'Art', notes: '' });
 });
+
+test('the copy settings save on their own and reject sizes out of range', async () => {
+  const { tab, data, storage } = await fixture();
+  await tab.setControlValue('copyCards', false);
+  await tab.setControlValue('copyLimit', 8192);
+  assert.deepEqual([data.copyCards, data.copyLimit, storage.value.copyCards, storage.value.copyLimit], [false, 8192, false, 8192]);
+  await assert.rejects(tab.setControlValue('copyLimit', 100));
+  assert.equal(data.copyLimit, 8192);
+});

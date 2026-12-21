@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { api } from './bundle.mjs';
 import { memoryCanvas, pluginData } from './fakes.mjs';
 
-const { CopyImage, ImageSizes, compositeContents, planComposite, obsidian: { TFile, notices } } = api;
+const { CopyImage, ImageSizes, compositeContents, planComposite, maxPixels, obsidian: { TFile, notices } } = api;
 const image = (id, x = 0, y = 0, width = 100, height = 100) => ({ id, x, y, width, height, type: 'file', file: id + '.png' });
 const group = (id, x, y, width, height, label = id) => ({ id, type: 'group', label, x, y, width, height });
 const text = (id, x = 0, y = 0, width = 100, height = 100) => ({ id, type: 'text', text: id, x, y, width, height });
@@ -28,7 +28,7 @@ async function fixture({ missing = [], fail, settings = {} } = {}) {
     async draw(composite) { return composite; },
   };
   const copy = new CopyImage(app, canvas, data, new ImageSizes(app, async () => ({ width: 200, height: 200 })), output);
-  return { canvas, copy, copied, laidOut, disposed, data };
+  return { canvas, copy, copied, laidOut, disposed, data, output };
 }
 /** The menu items Copy image adds, with a way to click each. */
 function menuOf(copy, board, clicked) {
@@ -42,14 +42,14 @@ const settle = async () => { for (let index = 0; index < 5; index++) await new P
 test('Copy image targets exactly one selected image, including the only image in a selected group', async () => {
   const { canvas, copy } = await fixture();
   const board = canvas.board([group('g', 0, 0, 500, 500), image('inside', 10, 50), image('a', 600, 0), image('b', 800, 0), text('note', 0, 600)]);
-  assert.equal(copy.target(board), undefined, 'nothing selected');
+  assert.equal(copy.choose(board).single, undefined, 'nothing selected');
   board.selection = new Set(['a', 'note']);
-  assert.equal(copy.target(board)?.id, 'a', 'other cards alongside do not count');
+  assert.equal(copy.choose(board).single?.id, 'a', 'other cards alongside do not count');
   board.selection = new Set(['a', 'b']);
-  assert.equal(copy.target(board), undefined, 'several images');
-  assert.equal(copy.target(board, 'inside')?.id, 'inside', 'a right-clicked card outside the selection replaces it');
+  assert.equal(copy.choose(board).single, undefined, 'several images');
+  assert.equal(copy.choose(board, 'inside').single?.id, 'inside', 'a right-clicked card outside the selection replaces it');
   board.selection = new Set(['g']);
-  assert.equal(copy.target(board)?.id, 'inside');
+  assert.equal(copy.choose(board).single?.id, 'inside');
 });
 
 test('Copy as one image is offered for anything more than one image, and the menu offers each copy only when it applies', async () => {
@@ -116,7 +116,7 @@ test('a missing file or a failed clipboard write shows a notice, and laid-out ca
   await failing.copy.copy(image('b'));
   assert.equal(notices.at(-1), 'This device cannot copy images.');
   const board = failing.canvas.board([image('a'), text('note', 200)], { selected: ['a', 'note'] });
-  await failing.copy.copyComposite(failing.copy.compositeTarget(board));
+  await failing.copy.copyComposite(failing.copy.choose(board).composite);
   assert.equal(notices.at(-1), 'This device cannot copy images.');
   assert.equal(failing.disposed.length, 1);
 });
@@ -130,7 +130,7 @@ test('a composite matches the sharpest image, capped at the size limit', () => {
   assert.deepEqual(sharp.layers[1], { kind: 'image', id: 'b', file: 'b.png', framed: false, x: 300, y: 0, width: 100, height: 100 });
   const capped = planComposite(contents, sizes, 400);
   assert.deepEqual([capped.width, capped.height], [400, 100]);
-  const low = planComposite(compositeContents([...nodes, text('note', 0, 200)], new Set(['b', 'note']), true), sizes, 4096);
+  const low = planComposite(compositeContents([...nodes, text('note', 0, 200)], new Set(['b', 'note']), true), sizes, 4096, { extents: new Map([['note', text('note', 0, 200)]]) });
   assert.equal(low.scale, 2, 'cards are drawn at least at twice canvas size');
 });
 
@@ -159,4 +159,29 @@ test('with cards drawn, an image fills the box inside its frame', () => {
   const composite = planComposite(contents, sizes, 4096, { extents: new Map([['a', { x: 0, y: -20, width: 208, height: 128 }]]), media: new Map([['a', { x: 4, y: 4, width: 200, height: 100 }]]) });
   assert.deepEqual(composite.layers, [{ kind: 'image', id: 'a', file: 'a.png', framed: true, x: 4, y: 4, width: 200, height: 100 }]);
   assert.deepEqual([composite.width, composite.height, composite.origin], [416, 256, { x: 0, y: -20 }], 'drawn at the image\'s 2×, with room for its name');
+});
+
+test('one copy runs at a time, and nothing is shown after the plugin is turned off', async () => {
+  const { canvas, copy, copied, output } = await fixture();
+  let finish;
+  output.draw = composite => new Promise(resolve => { finish = () => resolve(composite); });
+  const board = canvas.board([image('a'), image('b', 200)], { selected: ['a', 'b'] });
+  const first = copy.copyComposite(copy.choose(board).composite);
+  await settle();
+  await copy.copy(image('a'));
+  assert.equal(notices.at(-1), 'Already copying. Try again when it finishes.');
+  copy.stop();
+  const before = notices.length;
+  finish(); await first;
+  assert.equal(notices.length, before, 'no notice after unload');
+  assert.equal(copied.length, 1);
+});
+
+test('a composite stays within the pixel budget, and frames and names keep text at least twice canvas size', () => {
+  const sizes = new Map([['a.png', { width: 20000, height: 20000 }], ['small.png', { width: 50, height: 50 }]]);
+  const huge = planComposite(compositeContents([image('a', 0, 0, 1000, 1000)], new Set(['a']), false), sizes, 16384);
+  assert.ok(huge.width * huge.height <= maxPixels && huge.width > 11000, 'a square at the largest size is cut to the budget');
+  const framed = planComposite(compositeContents([image('small', 0, 0, 400, 400)], new Set(['small']), true), sizes, 4096, { extents: new Map([['small', { x: 0, y: -20, width: 400, height: 420 }]]) });
+  assert.equal(framed.scale, 2, 'an enlarged image\'s frame and name are still drawn at 2×');
+  assert.throws(() => planComposite(compositeContents([group('empty', 0, 0, 100, 100)], new Set(['empty']), true), sizes, 4096), /Select images, cards or a group/, 'a group that is not drawn has nothing to show');
 });

@@ -68,3 +68,5 @@ export function debounce(callback, timeout = 0) {
   return debounced;
 }
 export const MarkdownRenderer = { async render() {} };
+export const Platform = { isSafari: false };
+export function resolveSubpath() { return null; }

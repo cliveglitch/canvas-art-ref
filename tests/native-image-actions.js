@@ -123,7 +123,9 @@ nativeTest('image actions', async t => {
   canvas.setReadonly(false); select([]);
   check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'All image commands remain selection-based');
   // Copy image and Copy as one image put PNGs on the clipboard, then the previous clipboard comes back.
-  const saved = await navigator.clipboard.read().catch(() => []);
+  // The backup is read in full before anything is written; if the clipboard cannot be read, the checks stop here.
+  const saved = await Promise.all((await navigator.clipboard.read()).map(async item =>
+    new ClipboardItem(Object.fromEntries(await Promise.all(item.types.map(async type => [type, await item.getType(type)]))))));
   /** Run a copy command and decode the PNG it puts on the clipboard. */
   const copied = async command => {
     await navigator.clipboard.writeText('canvas-art-ref copy check');
@@ -135,10 +137,11 @@ nativeTest('image actions', async t => {
     }
     throw new Error('Timed out waiting for a PNG on the clipboard.');
   };
+  const probe = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
   const pixel = (bitmap, x, y) => {
-    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
-    context.drawImage(bitmap, 0, 0);
-    return [...context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
+    probe.clearRect(0, 0, 1, 1);
+    probe.drawImage(bitmap, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1);
+    return [...probe.getImageData(0, 0, 1, 1).data];
   };
   try {
     await restore(['outside']);
@@ -173,6 +176,7 @@ nativeTest('image actions', async t => {
     check(bitmap.width === 512 && bitmap.height === Math.round(400 * 512 / 430), 'Several images copy as one image within the size setting');
   } finally {
     canvas.setReadonly(false); select([]);
-    if (saved.length) await navigator.clipboard.write(saved).catch(() => {}); else await navigator.clipboard.writeText('');
+    // A failed restore fails the run, so it is never silent.
+    if (saved.length) await navigator.clipboard.write(saved); else await navigator.clipboard.writeText('');
   }
 });

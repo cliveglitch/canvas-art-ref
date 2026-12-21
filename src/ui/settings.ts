@@ -1,9 +1,9 @@
 import { Modal, Notice, PluginSettingTab, Setting, type App, type Plugin, type SettingDefinitionItem } from 'obsidian';
 import { copyLimitSetting, copyLimits, folderSetting, gapLimits, gapSetting, type Folders, type PluginData } from '../plugin-data';
+import { ensureFolder } from '../storage/folders';
 
 const copyCardsDesc = 'Copy as one image draws the selection as it looks on the canvas: text cards, notes and links, group frames and names, and image frames and file names. Turn off to copy only the images.';
 const copyLimitDesc = `Longest side, in pixels, of the picture Copy as one image makes, from ${copyLimits.min} to ${copyLimits.max}. Larger pictures take longer to copy and paste.`;
-import { ensureFolder } from '../storage/folders';
 
 function fields(container: HTMLElement, values: Folders, inherited?: Folders): void {
   for (const key of ['images', 'notes'] as const) {
