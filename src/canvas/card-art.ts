@@ -42,6 +42,7 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
   const built = new Map<string, Built>();
   const extents = new Map<string, Rect>(), media = new Map<string, Rect>();
   let at: DOMRect;
+  let tickMask = '';
   try {
     // Each card's element is created before its first wait, so cards keep their order while notes load together.
     // Every build settles before cleanup, so none is left rendering into a removed stage.
@@ -51,6 +52,7 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
       built.set(nodes[index]!.id, card.value);
     }
     shadeGroupLabels(win, [...built.values()]);
+    tickMask = completedTickMask(win, board);
     // Laying the stage out first starts loading the fonts it uses, so the wait covers them.
     board.getBoundingClientRect();
     await doc.fonts?.ready;
@@ -72,7 +74,7 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
       if (!card) return;
       context.save();
       context.translate(origin.x - at.left, origin.y - at.top);
-      try { new Painter(win, context).element(card.element, 1); } finally { context.restore(); }
+      try { new Painter(win, context, tickMask).element(card.element, 1); } finally { context.restore(); }
     },
     dispose() { component.unload(); stage.remove(); },
   };
@@ -128,6 +130,26 @@ async function build(app: App, board: HTMLElement, node: NodeData, origin: Rect,
   return { element, labels };
 }
 
+/** A pseudo-element's mask image, or '' when it has none. */
+const maskOf = (style: CSSStyleDeclaration): string => {
+  const mask = [style.maskImage, style.getPropertyValue('-webkit-mask-image')].find(value => value && value !== 'none');
+  return mask ?? '';
+};
+
+/**
+ * The mask the theme draws a completed task's tick with, read from a hidden completed task built like the ones in cards.
+ * Checked tasks whose mark uses the same mask get a tick; Obsidian gives every checked task this mask unless a theme restyles it.
+ */
+function completedTickMask(win: Window, board: HTMLElement): string {
+  const sample = board.createDiv('markdown-preview-view markdown-rendered');
+  try {
+    const item = sample.createEl('ul', { cls: 'contains-task-list has-list-bullet' }).createEl('li', { cls: 'task-list-item is-checked', attr: { 'data-task': 'x' } });
+    const box = item.createEl('input', { cls: 'task-list-item-checkbox', type: 'checkbox' });
+    box.checked = true;
+    return maskOf(win.getComputedStyle(box, '::after'));
+  } finally { sample.remove(); }
+}
+
 /** Canvas's own rule for colored group labels: dark text when the label's color has a brightness of 150 or more. Read after building, so styles resolve once. */
 function shadeGroupLabels(win: Window, cards: Built[]): void {
   const labels = cards.filter(card => card.element.hasClass('is-themed') && card.element.hasClass('canvas-node-group')).flatMap(card => card.labels);
@@ -175,7 +197,8 @@ interface Decorations { underline?: string; through?: string }
 /** Paints elements of a laid-out card in client coordinates, from their boxes and computed styles. */
 class Painter {
   private range: Range;
-  constructor(private win: Window, private context: CanvasRenderingContext2D) { this.range = win.document.createRange(); }
+  /** `tickMask` is the mask the theme draws a completed task's tick with, or '' when it uses none. */
+  constructor(private win: Window, private context: CanvasRenderingContext2D, private tickMask: string) { this.range = win.document.createRange(); }
 
   /**
    * An element's boxes, `::before`, children and text, then `::after`, skipping what falls outside `clip`.
@@ -273,17 +296,16 @@ class Painter {
 
   /**
    * A positioned pseudo-element with a plain fill, such as a list bullet. Masked shapes cannot be read back, so they are
-   * left out, except a completed task's tick, which is drawn as a plain tick in the mask's color. Other checked
-   * markers, such as a cancelled task's dash, stay out rather than pass for done.
+   * left out, except on a checked checkbox whose mask is the theme's tick for a completed task: that is drawn as a plain
+   * tick in the mask's color. A theme that gives other tasks their own shape, such as a cancelled task's dash, keeps
+   * that shape out rather than passing it off as done.
    */
   private pseudo(element: Element, which: '::before' | '::after', opacity: number, clip?: DOMRect): void {
     const style = this.win.getComputedStyle(element, which);
     if (style.content === 'none' || style.display === 'none' || style.visibility === 'hidden' || style.position !== 'absolute' || !visibleColor(style.backgroundColor)) return;
-    const masked = (value: string): boolean => !!value && value !== 'none';
-    const tick = masked(style.maskImage) || masked(style.getPropertyValue('-webkit-mask-image'));
-    const done = element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'checkbox' && (element as HTMLInputElement).checked
-      && /^[xX]$/.test(element.closest('[data-task]')?.getAttribute('data-task') ?? '');
-    if (tick && !done) return;
+    const mask = maskOf(style);
+    const tick = !!mask && mask === this.tickMask && element.tagName === 'INPUT' && (element as HTMLInputElement).checked;
+    if (mask && !tick) return;
     const width = px(style.width), height = px(style.height), alpha = opacity * (Number.parseFloat(style.opacity) || 0);
     if (!width || !height || alpha <= 0) return;
     // An absolute pseudo-element is placed in its nearest positioned ancestor, starting with its own element.
