@@ -23,7 +23,9 @@ async function fixture(stored = { images: 'Art', notes: '', gap: 30 }) {
 
 test('the declarative settings read the plugin defaults and validate inline', async () => {
   const { tab, controls } = await fixture();
-  assert.deepEqual([...controls.keys()], ['images', 'notes', 'gap']);
+  assert.deepEqual([...controls.keys()], ['images', 'notes', 'gap', 'copyLimit']);
+  assert.equal(tab.getControlValue('copyLimit'), 4096);
+  assert.equal(controls.get('copyLimit').validate(100), 'Enter a whole number of pixels from 256 to 16384.');
   assert.deepEqual(['images', 'notes', 'gap'].map(key => tab.getControlValue(key)), ['Art', '', 30]);
   assert.equal(controls.get('images').validate('Art/Images'), undefined);
   assert.equal(controls.get('images').validate('/'), undefined);

@@ -33,6 +33,8 @@ Right-click a single image and choose **Copy image** to put it on the system cli
 
 Images are copied as PNG at their full resolution. Animated GIFs copy their first frame.
 
+Select several images or a group and choose **Copy as one image** (or the **Copy selected images as one image** command) to copy them as a single picture, laid out as they are on the canvas. A group is copied with its full frame. Text cards and notes are left out, and empty space is transparent. The picture matches the resolution of the sharpest image, up to the **Copy as one image size** setting (4096 pixels on the longest side by default). Larger sizes take longer to copy and paste.
+
 ## Asset folders
 
 ![The Canvas folders dialog](docs/images/canvas-folders.png)
