@@ -10,4 +10,6 @@ const result = await build({
   bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'warning',
   plugins: [{ name: 'obsidian-stub', setup(build) { build.onResolve({ filter: /^obsidian$/ }, () => ({ path: stub })); } }],
 });
+// Obsidian code uses window timers; in node, window is the global object.
+global.window ??= global;
 export const api = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));

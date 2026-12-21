@@ -3,7 +3,7 @@ import type { Size } from './plan';
 
 /** One layer of a composite, in canvas coordinates: an image fitted in its card, or a card or group drawn as on the canvas. */
 export type CompositeLayer =
-  | { kind: 'image'; id: string; file: string; x: number; y: number; width: number; height: number; /** Whether its card's frame and name are drawn under it. */ framed: boolean }
+  | { kind: 'image'; id: string; file: string; x: number; y: number; width: number; height: number; natural: Size; /** Whether its card's frame and name are drawn under it. */ framed: boolean }
   | { kind: 'card'; id: string };
 /** A picture of selected cards as they appear on the canvas. Draw layers in order, mapping canvas coordinates by `scale` from `origin`. */
 export interface Composite { width: number; height: number; scale: number; origin: { x: number; y: number }; layers: CompositeLayer[] }
@@ -20,17 +20,23 @@ export interface CompositeContents {
 
 /** Drawn frames, names and text need at least twice canvas size to stay crisp, as on a high-density screen. */
 const cardScale = 2;
-/** 128 megapixels, half a gigabyte of pixels: a square composite at the largest size setting would need a full gigabyte. */
-export const maxPixels = 1 << 27;
+/**
+ * The most pixels a composite may have. 128 megapixels is half a gigabyte; a square at the largest size setting would need a full gigabyte.
+ * Mobile browsers refuse drawings above 64 megapixels, as iOS does.
+ */
+export const pixelBudget = { desktop: 1 << 27, mobile: 1 << 26 } as const;
 
 export function compositeContents(nodes: NodeData[], selected: ReadonlySet<string>, drawCards: boolean): CompositeContents {
   const selectedGroups = nodes.filter(node => node.type === 'group' && selected.has(node.id));
   const inside = (node: NodeData): boolean => selected.has(node.id) || selectedGroups.some(group => group !== node && contains(group, node));
-  const chosen = drawCards ? nodes.filter(inside) : [...selectedImages(nodes, selected), ...selectedGroups];
-  const position = new Map(nodes.map((node, index) => [node.id, index]));
-  const order = chosen.map(node => node.id).sort((a, b) => position.get(a)! - position.get(b)!);
-  if (!drawCards) return { images: chosen.filter(isImage), cards: [], groups: selectedGroups, order };
-  return { images: chosen.filter(isImage), cards: chosen.filter(node => node.type !== 'group' && !isImage(node)), groups: chosen.filter(node => node.type === 'group'), order };
+  if (!drawCards) {
+    const images = selectedImages(nodes, selected);
+    const chosen = new Set([...images, ...selectedGroups].map(node => node.id));
+    return { images, cards: [], groups: selectedGroups, order: nodes.filter(node => chosen.has(node.id)).map(node => node.id) };
+  }
+  // Filtering keeps file order.
+  const chosen = nodes.filter(inside);
+  return { images: chosen.filter(isImage), cards: chosen.filter(node => node.type !== 'group' && !isImage(node)), groups: chosen.filter(node => node.type === 'group'), order: chosen.map(node => node.id) };
 }
 
 /**
@@ -39,7 +45,7 @@ export function compositeContents(nodes: NodeData[], selected: ReadonlySet<strin
  * card and group, using `layout.extents` where they reach beyond their bounds, as labels do. The resolution matches the sharpest image,
  * capped so the longest side is at most `limit` and the picture has at most `maxPixels`. Throws when nothing is chosen.
  */
-export function planComposite(contents: CompositeContents, sizes: ReadonlyMap<string, Size>, limit: number, layout: CompositeLayout = {}): Composite {
+export function planComposite(contents: CompositeContents, sizes: ReadonlyMap<string, Size>, limit: number, layout: CompositeLayout = {}, maxPixels: number = pixelBudget.desktop): Composite {
   const { images, cards, groups, order } = contents;
   const extents = layout.extents ?? new Map<string, Rect>(), media = layout.media ?? new Map<string, Rect>();
   // Groups only frame the picture unless they are drawn.
@@ -54,19 +60,21 @@ export function planComposite(contents: CompositeContents, sizes: ReadonlyMap<st
     const fit = Math.min(box.width / natural.width, box.height / natural.height);
     if (fit > 0) sharpest = Math.max(sharpest, 1 / fit);
     const width = natural.width * fit, height = natural.height * fit;
-    return [node.id, { kind: 'image' as const, id: node.id, file: node.file!, framed: extents.has(node.id), x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height }];
+    return [node.id, { kind: 'image' as const, id: node.id, file: node.file!, natural, framed: extents.has(node.id), x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height }];
   }));
   const frame = bounds([...images, ...cards, ...groups].map(node => extents.get(node.id) ?? node));
   if (!(frame.width > 0 && frame.height > 0)) throw new Error('The selection has no size.');
-  const scale = Math.min(sharpest || 1, limit / Math.max(frame.width, frame.height), Math.sqrt(maxPixels / (frame.width * frame.height)));
+  let scale = Math.min(sharpest || 1, limit / Math.max(frame.width, frame.height), Math.sqrt(maxPixels / (frame.width * frame.height)));
+  const size = (by: number): [number, number] => [Math.max(1, Math.round(frame.width * by)), Math.max(1, Math.round(frame.height * by))];
+  // Rounding up to whole pixels can tip a picture at the budget over it.
+  while (size(scale)[0] * size(scale)[1] > maxPixels) scale *= 0.999;
+  const [width, height] = size(scale);
   // Canvas draws groups behind other cards, and later cards on top.
   const drawn = new Set([...drawnGroups, ...images, ...cards].map(node => node.id));
   const isGroup = new Set(drawnGroups.map(node => node.id));
   const layerIds = [...order.filter(id => isGroup.has(id)), ...order.filter(id => drawn.has(id) && !isGroup.has(id))];
   return {
-    width: Math.max(1, Math.round(frame.width * scale)),
-    height: Math.max(1, Math.round(frame.height * scale)),
-    scale, origin: { x: frame.x, y: frame.y },
+    width, height, scale, origin: { x: frame.x, y: frame.y },
     layers: layerIds.map(id => imageLayers.get(id) ?? { kind: 'card', id }),
   };
 }

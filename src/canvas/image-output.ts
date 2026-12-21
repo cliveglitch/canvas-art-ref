@@ -5,6 +5,8 @@ import type { Composite } from '../layout/composite';
 
 /** Everything copying needs from the browser: the clipboard, and drawing PNGs. */
 export interface ImageOutput {
+  /** Whether this device can put images on the clipboard at all. */
+  canWrite(): boolean;
   /** Put a PNG on the system clipboard. Called as soon as the copy starts, so the PNG may still be drawing. */
   write(png: Promise<Blob>): Promise<void>;
   /** An image file as PNG. */
@@ -23,14 +25,27 @@ export function liveOutput(app: App): ImageOutput {
     if (!(found instanceof TFile)) throw new Error('The image is missing: ' + path);
     return found;
   };
+  // The clipboard of the window the copy started in, which is the focused one, popouts included.
+  const clipboard = (): { win: Window & { ClipboardItem: typeof ClipboardItem }; write?: Clipboard['write'] } => {
+    const win = activeWindow as Window & { ClipboardItem: typeof ClipboardItem };
+    return { win, write: typeof win.ClipboardItem === 'function' && typeof win.navigator.clipboard?.write === 'function' ? win.navigator.clipboard.write.bind(win.navigator.clipboard) : undefined };
+  };
   return {
+    canWrite: () => !!clipboard().write,
     async write(png) {
       // Handled where it is awaited below; this keeps an early refusal from leaving the drawing's failure unhandled.
       png.catch(() => {});
-      if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard?.write !== 'function') throw new Error('This device cannot copy images.');
-      // Safari only allows a write that starts during the click, so it gets the PNG as a promise. Elsewhere the PNG is
-      // finished first: a write left waiting on a slow drawing can hold the system clipboard.
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': Platform.isSafari ? png : await png })]);
+      const { win, write } = clipboard();
+      if (!write) throw new Error('This device cannot copy images.');
+      try {
+        // Safari only allows a write that starts during the click, so it gets the PNG as a promise. Elsewhere the PNG is
+        // finished first: a write left waiting on a slow drawing can hold the system clipboard.
+        await write([new win.ClipboardItem({ 'image/png': Platform.isSafari ? png : await png })]);
+      } catch (error) {
+        // The browser only writes from the focused window.
+        if (error instanceof Error && error.name === 'NotAllowedError') throw new Error('Keep Obsidian in front until copying finishes, then try again.');
+        throw error;
+      }
     },
     // Other apps reliably accept only PNG from the clipboard, so other formats are redrawn as PNG.
     async png(image) {
@@ -52,12 +67,24 @@ export function liveOutput(app: App): ImageOutput {
       try {
         const { context } = canvas;
         context.setTransform(scale, 0, 0, scale, -origin.x * scale, -origin.y * scale);
-        // One image at a time, so only one is decoded at once, and each at the size it is drawn.
+        // One image is decoded at a time, while the next one's file is read.
+        const images = composite.layers.filter(layer => layer.kind === 'image');
+        const bytes = (index: number): Promise<Blob> | undefined => {
+          const layer = images[index];
+          const pending = layer && read(file(layer.file));
+          pending?.catch(() => {});
+          return pending;
+        };
+        let next = bytes(0), index = 0;
         for (const layer of composite.layers) {
           if (layer.kind === 'card') { cards?.paint(context, layer.id); continue; }
           if (layer.framed) cards?.paint(context, layer.id);
-          const path = layer.file;
-          const source = await decode(await read(file(path)), path, { width: layer.width * scale, height: layer.height * scale });
+          const blob = await next!;
+          next = bytes(++index);
+          // Shrunk at decode when drawn smaller than its natural size, so large photos never decode in full; never enlarged there.
+          const drawn = { width: layer.width * scale, height: layer.height * scale };
+          const shrink = drawn.width < layer.natural.width && drawn.height < layer.natural.height ? drawn : undefined;
+          const source = await decode(blob, layer.file, shrink);
           try { context.drawImage(source.image, layer.x, layer.y, layer.width, layer.height); }
           finally { source.release(); }
         }

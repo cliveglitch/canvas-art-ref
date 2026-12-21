@@ -1,9 +1,9 @@
-import { Notice, TFile, type App, type Command, type Menu } from 'obsidian';
+import { Notice, Platform, TFile, type App, type Command, type Menu } from 'obsidian';
 import type { Board, CanvasAdapter } from './adapter';
 import { clickedSelection, type NodeData } from './data';
 import type { ImageSizes } from './image-sizes';
 import { liveOutput, type ImageOutput } from './image-output';
-import { compositeContents, planComposite, type Composite, type CompositeContents } from '../layout/composite';
+import { compositeContents, pixelBudget, planComposite, type Composite, type CompositeContents } from '../layout/composite';
 import type { PluginData } from '../plugin-data';
 
 /** What Copy as one image acts on, captured when a menu opens or a command runs. */
@@ -26,17 +26,22 @@ export class CopyImage {
   constructor(private app: App, private canvas: CanvasAdapter, private data: PluginData, private sizes: ImageSizes, private output: ImageOutput = liveOutput(app)) {}
   stop(): void { this.enabled = false; }
 
-  /** Both copies a selection offers, from one read of the canvas. A right-clicked card outside the selection replaces it. */
+  /**
+   * Both copies a selection offers, from one read of the canvas. A right-clicked card outside the selection replaces it.
+   * Nothing is offered on a device that cannot put images on the clipboard.
+   */
   choose(board: Board, clicked?: string): Choice {
     const ids = clickedSelection(board.selectedIds(), clicked);
-    if (!ids.size) return {};
+    if (!ids.size || !this.output.canWrite()) return {};
     const drawCards = this.data.copyCards;
     const contents = compositeContents(board.data().nodes, ids, drawCards);
     const { images, cards, groups } = contents;
     const lone = images.length === 1 && !cards.length && !groups.length;
+    // With cards drawn, a group alone is worth copying for its frame and name.
+    const drawable = images.length || cards.length || (drawCards && groups.length);
     return {
       single: images.length === 1 ? images[0] : undefined,
-      composite: (images.length || cards.length) && !lone ? { contents, drawCards, source: board.path } : undefined,
+      composite: drawable && !lone ? { contents, drawCards, source: board.path } : undefined,
     };
   }
 
@@ -71,7 +76,7 @@ export class CopyImage {
     return this.run(async () => {
       const file = this.app.vault.getAbstractFileByPath(node.file ?? '');
       if (!(file instanceof TFile)) throw new Error('The image is missing: ' + node.file);
-      await this.output.write(this.output.png(file));
+      await this.deliver(this.output.png(file));
       return 'Image copied.';
     });
   }
@@ -79,18 +84,16 @@ export class CopyImage {
   /** Copy cards captured earlier, such as when a menu opened, as one picture. Failures show a notice. */
   copyComposite(target: CompositeTarget): Promise<void> {
     return this.run(async () => {
-      const count = target.contents.images.length + target.contents.cards.length;
-      // Decoding large images can take seconds, so show that it is working.
-      const progress = new Notice(`Copying ${count} ${count === 1 ? 'card' : 'cards'}…`, 0);
+      const { images, cards, groups } = target.contents;
+      const count = images.length + cards.length + groups.length;
+      // Decoding large images can take seconds, so a copy that is still going after a moment says so.
+      let progress: Notice | undefined;
+      const timer = window.setTimeout(() => { progress = new Notice(`Copying ${count} ${count === 1 ? 'card' : 'cards'}…`, 0); }, 300);
       const rendered = this.render(target);
       try {
-        // The clipboard gets the PNG while it is still drawing, as Safari requires; a rejected write still waits for the drawing to clean up.
-        const written = this.output.write(rendered.then(result => result.png));
-        await Promise.allSettled([written, rendered]);
-        await written;
-        const { composite } = await rendered;
+        const { composite } = await this.deliver(rendered.then(result => result.png), rendered);
         return `Copied as one ${composite.width} × ${composite.height} image.`;
-      } finally { progress.hide(); }
+      } finally { window.clearTimeout(timer); progress?.hide(); }
     });
   }
 
@@ -104,9 +107,21 @@ export class CopyImage {
       if (sizes.status === 'rejected') throw sizes.reason;
       if (art.status === 'rejected') throw art.reason;
       if (!this.enabled) throw new Error('Canvas Art Ref was turned off.');
-      const composite = planComposite(contents, sizes.value, this.data.copyLimit, cards);
+      const composite = planComposite(contents, sizes.value, this.data.copyLimit, cards, Platform.isMobile ? pixelBudget.mobile : pixelBudget.desktop);
       return { png: await this.output.draw(composite, cards), composite };
     } finally { cards?.dispose(); }
+  }
+
+  /**
+   * Hand a PNG to the clipboard while it is still drawing, as Safari requires, and wait for both, so the copy stays
+   * locked until the drawing has cleaned up. A drawing failure is reported before the clipboard's own, less specific one.
+   */
+  private async deliver<T>(png: Promise<Blob>, work: Promise<T> = png as Promise<T>): Promise<T> {
+    const written = this.output.write(png);
+    await Promise.allSettled([written, work]);
+    const result = await work;
+    await written;
+    return result;
   }
 
   /** One copy at a time, since each can hold a large drawing; nothing is shown once the plugin is turned off. */

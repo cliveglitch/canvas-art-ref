@@ -124,7 +124,7 @@ nativeTest('image actions', async t => {
   check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'All image commands remain selection-based');
   // Copy image and Copy as one image put PNGs on the clipboard, then the previous clipboard comes back.
   // The backup is read in full before anything is written; if the clipboard cannot be read, the checks stop here.
-  const saved = await Promise.all((await navigator.clipboard.read()).map(async item =>
+  const saved = await Promise.all((await navigator.clipboard.read()).filter(item => item.types.length).map(async item =>
     new ClipboardItem(Object.fromEntries(await Promise.all(item.types.map(async type => [type, await item.getType(type)]))))));
   /** Run a copy command and decode the PNG it puts on the clipboard. */
   const copied = async command => {

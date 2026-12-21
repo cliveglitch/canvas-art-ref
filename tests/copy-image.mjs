@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { api } from './bundle.mjs';
 import { memoryCanvas, pluginData } from './fakes.mjs';
 
-const { CopyImage, ImageSizes, compositeContents, planComposite, maxPixels, obsidian: { TFile, notices } } = api;
+const { CopyImage, ImageSizes, compositeContents, planComposite, pixelBudget, obsidian: { TFile, notices } } = api;
 const image = (id, x = 0, y = 0, width = 100, height = 100) => ({ id, x, y, width, height, type: 'file', file: id + '.png' });
 const group = (id, x, y, width, height, label = id) => ({ id, type: 'group', label, x, y, width, height });
 const text = (id, x = 0, y = 0, width = 100, height = 100) => ({ id, type: 'text', text: id, x, y, width, height });
@@ -12,12 +12,13 @@ const text = (id, x = 0, y = 0, width = 100, height = 100) => ({ id, type: 'text
  * Copy image over the in-memory canvas, with every image 200 × 200. The output records what reaches the clipboard:
  * a file's path, or a drawn composite. Cards lay out at their bounds, and group labels take 30 pixels above the group.
  */
-async function fixture({ missing = [], fail, settings = {} } = {}) {
+async function fixture({ missing = [], fail, settings = {}, canWrite = true } = {}) {
   const canvas = memoryCanvas();
   const { data } = await pluginData(settings);
   const app = { vault: { getAbstractFileByPath: path => missing.includes(path) ? null : new TFile(path) } };
   const copied = [], laidOut = [], disposed = [];
   const output = {
+    canWrite: () => canWrite,
     async write(png) { if (fail) throw new Error(fail); copied.push(await png); },
     async png(file) { return file.path; },
     async cards(nodes) {
@@ -61,8 +62,9 @@ test('Copy as one image is offered for anything more than one image, and the men
   assert.deepEqual(titles(['g']), ['Copy image', 'Copy as one image'], 'a group frames even a single image');
   assert.deepEqual(titles(['a', 'note']), ['Copy image', 'Copy as one image'], 'an image with a card');
   assert.deepEqual(titles(['note']), ['Copy as one image'], 'a card alone');
-  assert.deepEqual(titles(['empty']), []);
+  assert.deepEqual(titles(['empty']), ['Copy as one image'], 'a group alone, for its frame and name');
   await data.setCopyCards(false);
+  assert.deepEqual(titles(['empty']), [], 'with cards off, an empty group has nothing to copy');
   assert.deepEqual(titles(['a', 'note']), ['Copy image'], 'with cards off, only images count');
   assert.deepEqual(titles(['note']), []);
 });
@@ -127,7 +129,7 @@ test('a composite matches the sharpest image, capped at the size limit', () => {
   const contents = compositeContents(nodes, new Set(['a', 'b']), true);
   const sharp = planComposite(contents, sizes, 4096);
   assert.deepEqual([sharp.width, sharp.height, sharp.scale], [800, 200, 2], 'a is shown at half its natural size, so the picture is drawn at 2×');
-  assert.deepEqual(sharp.layers[1], { kind: 'image', id: 'b', file: 'b.png', framed: false, x: 300, y: 0, width: 100, height: 100 });
+  assert.deepEqual(sharp.layers[1], { kind: 'image', id: 'b', file: 'b.png', natural: { width: 100, height: 100 }, framed: false, x: 300, y: 0, width: 100, height: 100 });
   const capped = planComposite(contents, sizes, 400);
   assert.deepEqual([capped.width, capped.height], [400, 100]);
   const low = planComposite(compositeContents([...nodes, text('note', 0, 200)], new Set(['b', 'note']), true), sizes, 4096, { extents: new Map([['note', text('note', 0, 200)]]) });
@@ -141,8 +143,8 @@ test('a composite fits each image in its card, draws in canvas order, and is fra
   const composite = planComposite(compositeContents(nodes, new Set(['top', 'g']), false), sizes, 4096);
   assert.deepEqual([composite.width, composite.height, composite.origin], [800, 800, { x: -100, y: -100 }]);
   assert.deepEqual(composite.layers, [
-    { kind: 'image', id: 'wide', file: 'wide.png', framed: false, x: 0, y: 25, width: 100, height: 50 },
-    { kind: 'image', id: 'top', file: 'top.png', framed: false, x: 50, y: 50, width: 100, height: 100 },
+    { kind: 'image', id: 'wide', file: 'wide.png', natural: { width: 200, height: 100 }, framed: false, x: 0, y: 25, width: 100, height: 50 },
+    { kind: 'image', id: 'top', file: 'top.png', natural: { width: 100, height: 100 }, framed: false, x: 50, y: 50, width: 100, height: 100 },
   ]);
   assert.throws(() => planComposite(compositeContents(nodes, new Set(), true), sizes, 4096), /Select images, cards or a group/);
 });
@@ -157,7 +159,7 @@ test('with cards drawn, an image fills the box inside its frame', () => {
   const sizes = new Map([['a.png', { width: 400, height: 200 }]]);
   const contents = compositeContents([image('a', 0, 0, 208, 108)], new Set(['a']), true);
   const composite = planComposite(contents, sizes, 4096, { extents: new Map([['a', { x: 0, y: -20, width: 208, height: 128 }]]), media: new Map([['a', { x: 4, y: 4, width: 200, height: 100 }]]) });
-  assert.deepEqual(composite.layers, [{ kind: 'image', id: 'a', file: 'a.png', framed: true, x: 4, y: 4, width: 200, height: 100 }]);
+  assert.deepEqual(composite.layers, [{ kind: 'image', id: 'a', file: 'a.png', natural: { width: 400, height: 200 }, framed: true, x: 4, y: 4, width: 200, height: 100 }]);
   assert.deepEqual([composite.width, composite.height, composite.origin], [416, 256, { x: 0, y: -20 }], 'drawn at the image\'s 2×, with room for its name');
 });
 
@@ -180,8 +182,29 @@ test('one copy runs at a time, and nothing is shown after the plugin is turned o
 test('a composite stays within the pixel budget, and frames and names keep text at least twice canvas size', () => {
   const sizes = new Map([['a.png', { width: 20000, height: 20000 }], ['small.png', { width: 50, height: 50 }]]);
   const huge = planComposite(compositeContents([image('a', 0, 0, 1000, 1000)], new Set(['a']), false), sizes, 16384);
-  assert.ok(huge.width * huge.height <= maxPixels && huge.width > 11000, 'a square at the largest size is cut to the budget');
+  assert.ok(huge.width * huge.height <= pixelBudget.desktop && huge.width > 11000, 'a square at the largest size is cut to the budget');
+  const wide = planComposite(compositeContents([image('a', 0, 0, 1988, 1000)], new Set(['a']), false), sizes, 16384, {}, pixelBudget.mobile);
+  assert.ok(wide.width * wide.height <= pixelBudget.mobile, 'whole-pixel rounding stays within a smaller budget');
   const framed = planComposite(compositeContents([image('small', 0, 0, 400, 400)], new Set(['small']), true), sizes, 4096, { extents: new Map([['small', { x: 0, y: -20, width: 400, height: 420 }]]) });
   assert.equal(framed.scale, 2, 'an enlarged image\'s frame and name are still drawn at 2×');
   assert.throws(() => planComposite(compositeContents([group('empty', 0, 0, 100, 100)], new Set(['empty']), true), sizes, 4096), /Select images, cards or a group/, 'a group that is not drawn has nothing to show');
+});
+
+test('nothing is offered on a device that cannot copy images', async () => {
+  const { canvas, copy } = await fixture({ canWrite: false });
+  const board = canvas.board([image('a'), image('b', 200)], { selected: ['a', 'b'] });
+  assert.deepEqual(menuOf(copy, board), []);
+  assert.equal(copy.command().checkCallback(true), false);
+});
+
+test('a refused clipboard write keeps the copy locked until the image is ready', async () => {
+  const { copy, output } = await fixture({ fail: 'Keep Obsidian in front until copying finishes, then try again.' });
+  let finish;
+  output.png = file => new Promise(resolve => { finish = () => resolve(file.path); });
+  const first = copy.copy(image('a'));
+  await settle();
+  await copy.copy(image('b'));
+  assert.equal(notices.at(-1), 'Already copying. Try again when it finishes.');
+  finish(); await first;
+  assert.equal(notices.at(-1), 'Keep Obsidian in front until copying finishes, then try again.');
 });

@@ -1,5 +1,6 @@
 import { Component, MarkdownRenderer, TFile, resolveSubpath, type App } from 'obsidian';
 import { bounds, isImagePath, type NodeData, type Rect } from './data';
+import { brightness, graphemeStarts, px, radii, visibleColor } from './paint-style';
 
 /** Cards and groups laid out off-screen in the canvas's own styles, ready to paint into a composite. */
 export interface CardArt {
@@ -26,6 +27,7 @@ const skipped = '.canvas-node-content-blocker, .markdown-preview-pusher, .copy-c
  */
 export async function cardArt(app: App, doc: Document, nodes: NodeData[], source: string): Promise<CardArt> {
   const win = doc.defaultView ?? window;
+  const origin = bounds(nodes);
   const component = new Component();
   component.load();
   // A canvas-wrapper outside the canvas view: theme styles apply, but not the live canvas's zoom.
@@ -35,13 +37,18 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
   stage.setCssProps({ '--zoom-multiplier': '1' });
   const board = stage.createDiv({ cls: 'canvas' });
   board.setCssStyles({ position: 'absolute', left: '0', top: '0', transform: 'none' });
-  const origin = bounds(nodes);
   const built = new Map<string, Built>();
   try {
     // Each card's element is created before its first wait, so cards keep their order while notes load together.
-    const cards = await Promise.all(nodes.map(node => build(app, board, node, origin, source, component)));
-    nodes.forEach((node, index) => built.set(node.id, cards[index]!));
+    // Every build settles before cleanup, so none is left rendering into a removed stage.
+    const cards = await Promise.allSettled(nodes.map(node => build(app, board, node, origin, source, component)));
+    for (const [index, card] of cards.entries()) {
+      if (card.status === 'rejected') throw card.reason;
+      built.set(nodes[index]!.id, card.value);
+    }
     shadeGroupLabels(win, [...built.values()]);
+    // Laying the stage out first starts loading the fonts it uses, so the wait covers them.
+    board.getBoundingClientRect();
     await doc.fonts?.ready;
   } catch (error) { component.unload(); stage.remove(); throw error; }
   // The stage does not move, so one reading of its position serves every measurement and paint.
@@ -125,14 +132,6 @@ function shadeGroupLabels(win: Window, cards: Built[]): void {
   });
 }
 
-/** The brightness Canvas uses, from 0 to 255, of a resolved `rgb()` color. */
-function brightness(color: string): number | undefined {
-  const channels = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(color);
-  if (!channels) return undefined;
-  const [r, g, b] = channels.slice(1).map(Number) as [number, number, number];
-  return (r * 299 + g * 587 + b * 114) / 1000;
-}
-
 /** The part of a note a file card shows: the heading, block or footnote its subpath names, or the whole note without its properties. */
 function section(app: App, file: TFile, text: string, subpath: unknown): string {
   const cache = app.metadataCache.getFileCache(file);
@@ -144,76 +143,73 @@ function section(app: App, file: TFile, text: string, subpath: unknown): string 
   return properties ? text.slice(properties.end.offset).replace(/^\r?\n/, '') : text;
 }
 
-const px = (value: string): number => Number.parseFloat(value) || 0;
-const visibleColor = (color: string): boolean => !!color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)' && !/,\s*0\)$/.test(color) && !/\/\s*0\)$/.test(color);
 const intersects = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const overlap = (a: DOMRect, b: DOMRect): DOMRect => {
   const left = Math.max(a.left, b.left), top = Math.max(a.top, b.top);
   return new DOMRect(left, top, Math.max(0, Math.min(a.right, b.right) - left), Math.max(0, Math.min(a.bottom, b.bottom) - top));
 };
-// Intl.Segmenter is newer than this project's TypeScript library target, so only the part used here is typed.
-type Segmenter = { segment(text: string): Iterable<{ index: number }> };
-const Segmenter = (Intl as unknown as { Segmenter?: new (locale: undefined, options: { granularity: 'grapheme' }) => Segmenter }).Segmenter;
-const segmenter = Segmenter ? new Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
-/** Where each character a reader sees starts in `word`, so emoji and accents are never split. */
-function graphemeStarts(word: string): number[] {
-  if (segmenter) return [...segmenter.segment(word)].map(part => part.index);
-  const starts: number[] = [];
-  let offset = 0;
-  for (const char of word) { starts.push(offset); offset += char.length; }
-  return starts;
-}
+const corners = (style: CSSStyleDeclaration, box: DOMRect): number[] => radii([style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius], box);
+
+/** Text decorations in effect: CSS draws an ancestor's underline or strike-through across all the text inside it. */
+interface Decorations { underline?: string; through?: string }
 
 /** Paints elements of a laid-out card in client coordinates, from their boxes and computed styles. */
 class Painter {
   private range: Range;
   constructor(private win: Window, private context: CanvasRenderingContext2D) { this.range = win.document.createRange(); }
 
-  /** An element's boxes, `::before`, children and text, then `::after`, skipping what falls outside `clip`. */
-  element(element: Element, opacity: number, clip?: DOMRect): void {
+  /**
+   * An element's boxes, `::before`, children and text, then `::after`, skipping what falls outside `clip`.
+   * `decorations` are the underlines and strike-throughs of its ancestors, with the color each was set in.
+   */
+  element(element: Element, opacity: number, clip?: DOMRect, decorations: Decorations = {}): void {
     if (element.matches(skipped)) return;
     const style = this.win.getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden') return;
     const alpha = opacity * (Number.parseFloat(style.opacity) || 0);
     if (alpha <= 0) return;
     const outer = element.getBoundingClientRect();
+    const visible = !clip || intersects(outer, clip);
     // In-flow content lies within its element, so an element outside the visible area has nothing to show.
-    if (clip && style.position === 'static' && !intersects(outer, clip)) return;
-    const boxes = style.display === 'inline' ? [...element.getClientRects()] : [outer];
+    if (!visible && style.position === 'static') return;
+    const lines = style.textDecorationLine, color = style.textDecorationColor || style.color;
+    const own: Decorations = {
+      underline: lines.includes('underline') ? color : decorations.underline,
+      through: lines.includes('line-through') ? color : decorations.through,
+    };
     const { context } = this;
-    context.save();
-    context.globalAlpha = alpha;
-    for (const box of boxes) this.box(box, style);
-    this.pseudo(element, '::before');
-    if (element.tagName === 'LI' && element.parentElement?.tagName === 'OL') this.marker(element, style, outer);
-    context.restore();
+    if (visible) {
+      context.save();
+      context.globalAlpha = alpha;
+      for (const box of style.display === 'inline' ? [...element.getClientRects()] : [outer]) this.box(box, style);
+      if (element.tagName === 'LI' && element.parentElement?.tagName === 'OL') this.marker(element, style, outer);
+      context.restore();
+    }
     let inner = clip;
     context.save();
     if (style.overflow !== 'visible') {
       context.beginPath();
-      context.roundRect(outer.left, outer.top, outer.width, outer.height, radii(style, outer));
+      context.roundRect(outer.left, outer.top, outer.width, outer.height, corners(style, outer));
       context.clip();
       inner = clip ? overlap(clip, outer) : outer;
     }
+    this.pseudo(element, '::before', alpha, inner);
     for (const child of element.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) this.text(child as Text, style, alpha, inner);
-      else if (child.nodeType === Node.ELEMENT_NODE) this.element(child as Element, alpha, inner);
+      if (child.nodeType === Node.TEXT_NODE) this.text(child as Text, style, alpha, inner, own);
+      else if (child.nodeType === Node.ELEMENT_NODE) this.element(child as Element, alpha, inner, own);
     }
-    context.restore();
-    context.save();
-    context.globalAlpha = alpha;
-    this.pseudo(element, '::after');
+    this.pseudo(element, '::after', alpha, inner);
     context.restore();
   }
 
   private box(box: DOMRect, style: CSSStyleDeclaration): void {
     if (!box.width || !box.height) return;
     const { context } = this;
-    let corners: number[] | undefined;
-    const round = (): number[] => corners ??= radii(style, box);
+    let round: number[] | undefined;
+    const rounded = (): number[] => round ??= corners(style, box);
     if (visibleColor(style.backgroundColor)) {
       context.fillStyle = style.backgroundColor;
-      context.beginPath(); context.roundRect(box.left, box.top, box.width, box.height, round()); context.fill();
+      context.beginPath(); context.roundRect(box.left, box.top, box.width, box.height, rounded()); context.fill();
     }
     const side = (width: string, kind: string, color: string): { width: number; color: string } => ({ width: kind === 'none' || kind === 'hidden' ? 0 : px(width), color });
     const top = side(style.borderTopWidth, style.borderTopStyle, style.borderTopColor);
@@ -223,7 +219,7 @@ class Painter {
     const sides = [top, right, bottom, left];
     if (sides.some(edge => edge.width)) {
       if (sides.every(edge => edge.width === top.width && edge.color === top.color)) {
-        if (visibleColor(top.color)) this.stroke(box, top.width, top.color, round());
+        if (visibleColor(top.color)) this.stroke(box, top.width, top.color, rounded());
       } else {
         // Mixed borders, as on quotes and rules, are drawn as straight edges.
         const edges: [typeof top, number, number, number, number][] = [
@@ -236,34 +232,40 @@ class Painter {
     // Inset rings, which themes use for colored borders.
     if (style.boxShadow !== 'none') {
       for (const [, color, spread] of style.boxShadow.matchAll(/((?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]+)\s+0px\s+0px\s+0px\s+([\d.]+)px\s+inset/gi)) {
-        if (visibleColor(color!)) this.stroke(box, px(spread!), color!, round());
+        if (visibleColor(color!)) this.stroke(box, px(spread!), color!, rounded());
       }
     }
   }
 
-  /** A border of `width` inside the box. */
-  private stroke(box: DOMRect, width: number, color: string, corners: number[]): void {
+  /** A border of `width` inside the box. A zero width draws nothing: canvas would keep its previous line width. */
+  private stroke(box: DOMRect, width: number, color: string, round: number[]): void {
+    if (!(width > 0) || box.width <= width || box.height <= width) return;
     const { context } = this;
     context.strokeStyle = color;
     context.lineWidth = width;
     context.beginPath();
-    context.roundRect(box.left + width / 2, box.top + width / 2, box.width - width, box.height - width, corners.map(radius => Math.max(0, radius - width / 2)));
+    context.roundRect(box.left + width / 2, box.top + width / 2, box.width - width, box.height - width, round.map(radius => Math.max(0, radius - width / 2)));
     context.stroke();
   }
 
   /** A positioned pseudo-element with a plain fill, such as a list bullet. Masked shapes, such as checkbox ticks, are left out. */
-  private pseudo(element: Element, which: '::before' | '::after'): void {
+  private pseudo(element: Element, which: '::before' | '::after', opacity: number, clip?: DOMRect): void {
     const style = this.win.getComputedStyle(element, which);
-    if (style.content === 'none' || style.display === 'none' || style.position !== 'absolute' || !visibleColor(style.backgroundColor)) return;
+    if (style.content === 'none' || style.display === 'none' || style.visibility === 'hidden' || style.position !== 'absolute' || !visibleColor(style.backgroundColor)) return;
     const masked = (value: string): boolean => !!value && value !== 'none';
     if (masked(style.maskImage) || masked(style.getPropertyValue('-webkit-mask-image'))) return;
-    const width = px(style.width), height = px(style.height);
-    if (!width || !height) return;
+    const width = px(style.width), height = px(style.height), alpha = opacity * (Number.parseFloat(style.opacity) || 0);
+    if (!width || !height || alpha <= 0) return;
     // An absolute pseudo-element is placed in its nearest positioned ancestor, starting with its own element.
     let holder: Element | null = element;
     while (holder && this.win.getComputedStyle(holder).position === 'static') holder = holder.parentElement;
     const at = (holder ?? element).getBoundingClientRect();
-    this.box(new DOMRect(at.left + px(style.left) + px(style.marginLeft), at.top + px(style.top) + px(style.marginTop), width, height), style);
+    const box = new DOMRect(at.left + px(style.left) + px(style.marginLeft), at.top + px(style.top) + px(style.marginTop), width, height);
+    if (clip && !intersects(box, clip)) return;
+    this.context.save();
+    this.context.globalAlpha = alpha;
+    this.box(box, style);
+    this.context.restore();
   }
 
   /** The number of an ordered list item, which the browser draws as a marker that cannot be measured. */
@@ -278,54 +280,56 @@ class Painter {
     context.textAlign = 'right';
     const metrics = context.measureText('0');
     const line = px(style.lineHeight) || px(style.fontSize) * 1.5;
-    context.fillText(((item.parentElement as HTMLOListElement).start || 1) + index + '.', box.left - px(style.fontSize) * 0.3, box.top + (line + metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2);
+    // An ordered list's start defaults to 1, and may be 0.
+    context.fillText((item.parentElement as HTMLOListElement).start + index + '.', box.left - px(style.fontSize) * 0.3, box.top + (line + metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2);
     context.textAlign = 'left';
   }
 
   /** Words placed where the browser laid them out; a word split across lines is drawn a character at a time. */
-  private text(text: Text, style: CSSStyleDeclaration, alpha: number, clip?: DOMRect): void {
+  private text(text: Text, style: CSSStyleDeclaration, alpha: number, clip: DOMRect | undefined, decorations: Decorations): void {
     const value = text.data;
     if (!value.trim() || !visibleColor(style.color)) return;
     const { context, range } = this;
+    if (clip) {
+      range.selectNodeContents(text);
+      if (!intersects(range.getBoundingClientRect(), clip)) return;
+    }
     context.save();
     context.globalAlpha = alpha;
     context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    context.fillStyle = style.color;
     context.textBaseline = 'alphabetic';
     if ('letterSpacing' in context && style.letterSpacing !== 'normal') context.letterSpacing = style.letterSpacing;
     // Font metrics are the same for every word of the node.
     const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = context.measureText('Hg');
     const transform = (part: string): string => style.textTransform === 'uppercase' ? part.toUpperCase() : style.textTransform === 'lowercase' ? part.toLowerCase() : part;
-    const underline = style.textDecorationLine.includes('underline'), through = style.textDecorationLine.includes('line-through');
     const thickness = Math.max(1, px(style.fontSize) / 16);
     let below = false;
     const draw = (start: number, end: number): void => {
       range.setStart(text, start); range.setEnd(text, end);
       const rects = range.getClientRects();
       if (!rects.length) return;
+      const rect = rects[0]!;
+      // Later text comes later in the flow, so once a run starts below the visible area the rest does too.
+      if (clip && rect.top >= clip.bottom) { below = true; return; }
       if (rects.length > 1) {
         const starts = graphemeStarts(value.slice(start, end));
-        if (starts.length > 1) { starts.forEach((offset, i) => draw(start + offset, start + (starts[i + 1] ?? end - start))); return; }
+        if (starts.length > 1) {
+          for (let i = 0; i < starts.length && !below; i++) draw(start + starts[i]!, start + (starts[i + 1] ?? end - start));
+          return;
+        }
       }
-      const rect = rects[0]!;
-      if (clip && rect.top >= clip.bottom) { below = true; return; }
       if (clip && !intersects(rect, clip)) return;
-      const part = transform(value.slice(start, end));
       const baseline = rect.top + (rect.height + ascent - descent) / 2;
-      context.fillText(part, rect.left, baseline);
-      if (underline) context.fillRect(rect.left, baseline + Math.max(1, descent / 3), rect.width, thickness);
-      if (through) context.fillRect(rect.left, baseline - ascent / 3, rect.width, thickness);
+      context.fillStyle = style.color;
+      context.fillText(transform(value.slice(start, end)), rect.left, baseline);
+      if (decorations.underline) { context.fillStyle = decorations.underline; context.fillRect(rect.left, baseline + Math.max(1, descent / 3), rect.width, thickness); }
+      if (decorations.through) { context.fillStyle = decorations.through; context.fillRect(rect.left, baseline - ascent / 3, rect.width, thickness); }
     };
     for (const match of value.matchAll(/\S+/g)) {
       draw(match.index, match.index + match[0].length);
-      // Later words come later in the flow, so once one is below the visible area the rest are too.
       if (below) break;
     }
     context.restore();
   }
 }
 
-function radii(style: CSSStyleDeclaration, box: DOMRect): number[] {
-  const corner = (value: string): number => value.endsWith('%') ? px(value) / 100 * Math.min(box.width, box.height) : px(value);
-  return [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(corner);
-}
