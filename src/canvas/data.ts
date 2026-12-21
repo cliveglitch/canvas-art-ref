@@ -18,6 +18,11 @@ export const isImagePath = (path: string): boolean => /\.(avif|bmp|gif|jpe?g|png
 export const isImage = (node: NodeData): boolean => node.type === 'file' && typeof node.file === 'string' && isImagePath(node.file);
 export const contains = (outer: Rect, inner: Rect): boolean => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 
+/** The cards a context menu acts on: the selection, or the right-clicked card alone when it is outside the selection. */
+export function clickedSelection(selected: ReadonlySet<string>, clicked?: string): ReadonlySet<string> {
+  return clicked && !selected.has(clicked) ? new Set([clicked]) : selected;
+}
+
 /** Selected images: selected image cards, then each selected group's images in reading order. */
 export function selectedImages(nodes: NodeData[], selected: ReadonlySet<string>): NodeData[] {
   const byId = new Map(nodes.map(node => [node.id, node]));

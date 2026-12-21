@@ -132,8 +132,10 @@ nativeTest('smoke', async t => {
   await app.plugins.disablePlugin('canvas-art-ref');
   check(app.importAttachments === nativeImport && app.fileManager.getNewFileParent === nativeParent && canvas.showCreationMenu === nativeCreation, 'Unloading restores native import, note-folder and menu methods');
   await app.plugins.enablePlugin('canvas-art-ref');
-  check(Object.keys(app.commands.commands).filter(id => id.startsWith('canvas-art-ref:')).length === 22, 'Reloading registers each command once');
+  check(Object.keys(app.commands.commands).filter(id => id.startsWith('canvas-art-ref:')).length === 23, 'Reloading registers each command once');
   canvas.selectOnly(canvas.nodes.get('demo-group'));
+  // Earlier steps can scroll the group out of view, and Canvas unmounts cards it is not showing.
+  canvas.nodes.get('demo-group').attach(); canvas.nodes.get('demo-group').render();
   let menu;
   const reference = app.workspace.on('canvas:node-menu', (value, node) => { if (node.id === 'demo-group') menu = value; });
   try { canvas.nodes.get('demo-group').nodeEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 550, clientY: 250 })); }

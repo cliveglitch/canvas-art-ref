@@ -51,6 +51,10 @@ _Avoid_: normalize source, reference image
 **Reverse on repeat**:
 Repeating the same sorted arrangement on the same images reverses its order.
 
+**Copy image**:
+Putting the one selected image on the system clipboard as a PNG at its natural size, for pasting into other apps. Not an image action: it changes nothing on the canvas.
+_Avoid_: copy (alone), which in Canvas means copying cards
+
 ## Asset folders
 
 **Images folder** / **Notes folder**:

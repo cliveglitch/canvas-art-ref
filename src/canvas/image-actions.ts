@@ -1,7 +1,7 @@
 import { Notice, type App, type Command } from 'obsidian';
 import type { Board, CanvasAdapter } from './adapter';
 import type { AdditionOrder } from './addition-order';
-import { selectedImages, type NodeData } from './data';
+import { clickedSelection, selectedImages, type NodeData } from './data';
 import { ImageSizes } from './image-sizes';
 import { planLayout, type LayoutOperation } from '../layout/plan';
 import type { SortMemory } from '../layout/ordering';
@@ -70,8 +70,7 @@ export class ImageActions {
 
   /** Selected images, or selected groups. A right-clicked card outside the selection replaces it. */
   targets(board: Board, target: ImageActionEntry['target'], clicked?: string): NodeData[] {
-    const selected = board.selectedIds();
-    const ids = clicked && !selected.has(clicked) ? new Set([clicked]) : selected;
+    const ids = clickedSelection(board.selectedIds(), clicked);
     const nodes = board.data().nodes;
     return target === 'groups' ? nodes.filter(node => node.type === 'group' && ids.has(node.id)) : selectedImages(nodes, ids);
   }
