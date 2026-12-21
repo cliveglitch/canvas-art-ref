@@ -8,6 +8,8 @@ export interface CardArt {
   readonly extents: ReadonlyMap<string, Rect>;
   /** The box inside each image card's frame that its image fills, in canvas coordinates. */
   readonly media: ReadonlyMap<string, Rect>;
+  /** The window the cards are laid out in, whose loaded fonts the drawing must use. */
+  readonly window: Window;
   /** Paint a card or group in canvas coordinates. */
   paint(context: CanvasRenderingContext2D, id: string): void;
   dispose(): void;
@@ -64,7 +66,7 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
     }
   } catch (error) { component.unload(); stage.remove(); throw error; }
   return {
-    extents, media,
+    extents, media, window: win,
     paint(context, id) {
       const card = built.get(id);
       if (!card) return;
@@ -271,14 +273,17 @@ class Painter {
 
   /**
    * A positioned pseudo-element with a plain fill, such as a list bullet. Masked shapes cannot be read back, so they are
-   * left out, except a checked checkbox's tick, which is drawn as a plain tick in the mask's color.
+   * left out, except a completed task's tick, which is drawn as a plain tick in the mask's color. Other checked
+   * markers, such as a cancelled task's dash, stay out rather than pass for done.
    */
   private pseudo(element: Element, which: '::before' | '::after', opacity: number, clip?: DOMRect): void {
     const style = this.win.getComputedStyle(element, which);
     if (style.content === 'none' || style.display === 'none' || style.visibility === 'hidden' || style.position !== 'absolute' || !visibleColor(style.backgroundColor)) return;
     const masked = (value: string): boolean => !!value && value !== 'none';
     const tick = masked(style.maskImage) || masked(style.getPropertyValue('-webkit-mask-image'));
-    if (tick && !(element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'checkbox' && (element as HTMLInputElement).checked)) return;
+    const done = element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'checkbox' && (element as HTMLInputElement).checked
+      && /^[xX]$/.test(element.closest('[data-task]')?.getAttribute('data-task') ?? '');
+    if (tick && !done) return;
     const width = px(style.width), height = px(style.height), alpha = opacity * (Number.parseFloat(style.opacity) || 0);
     if (!width || !height || alpha <= 0) return;
     // An absolute pseudo-element is placed in its nearest positioned ancestor, starting with its own element.

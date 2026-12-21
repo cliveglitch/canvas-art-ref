@@ -24,7 +24,7 @@ async function fixture({ missing = [], fail, settings = {}, canWrite = true } = 
     async cards(nodes) {
       laidOut.push(nodes.map(node => node.id));
       const extents = new Map(nodes.map(node => [node.id, node.type === 'group' ? { x: node.x, y: node.y - 30, width: node.width, height: node.height + 30 } : node]));
-      return { extents, paint() {}, dispose: () => disposed.push(true) };
+      return { extents, window: undefined, paint() {}, dispose: () => disposed.push(true) };
     },
     async draw(composite) { return composite; },
   };

@@ -64,8 +64,8 @@ export function liveOutput(app: App): ImageOutput {
     cards: (nodes, source) => cardArt(app, activeDocument, nodes, source),
     async draw(composite, cards) {
       const { scale, origin } = composite;
-      // In the window the cards were laid out in, so the canvas finds the same loaded fonts.
-      const canvas = drawing(activeWindow, composite.width, composite.height);
+      // In the window the cards were laid out in, so the canvas finds the same loaded fonts, even if focus moved since.
+      const canvas = drawing(cards?.window ?? activeWindow, composite.width, composite.height);
       let next: Promise<Blob> | undefined;
       try {
         const { context } = canvas;
