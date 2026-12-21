@@ -65,7 +65,8 @@ export function planComposite(contents: CompositeContents, sizes: ReadonlyMap<st
   }));
   const content = bounds([...images, ...cards, ...groups].map(node => extents.get(node.id) ?? node));
   const frame = { x: content.x - margin, y: content.y - margin, width: content.width + 2 * margin, height: content.height + 2 * margin };
-  if (!(frame.width > 0 && frame.height > 0)) throw new Error('The selection has no size.');
+  // Checked before the margin, which would otherwise give an empty selection a size of its own.
+  if (!(content.width > 0 && content.height > 0 && frame.width > 0 && frame.height > 0)) throw new Error('The selection has no size.');
   let scale = Math.min(sharpest || 1, limit / Math.max(frame.width, frame.height), Math.sqrt(maxPixels / (frame.width * frame.height)));
   const size = (by: number): [number, number] => [Math.max(1, Math.round(frame.width * by)), Math.max(1, Math.round(frame.height * by))];
   // Rounding up to whole pixels can tip a picture at the budget over it.

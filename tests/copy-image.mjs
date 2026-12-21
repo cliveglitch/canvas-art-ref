@@ -220,3 +220,9 @@ test('the margin adds transparent space around the picture, and image names foll
   assert.deepEqual([copied[0].width, copied[0].height, copied[0].origin], [640, 240, { x: -10, y: -10 }]);
   assert.deepEqual(cardOptions, [{ imageNames: false }]);
 });
+
+test('a selection with no size is refused even with a margin', () => {
+  const sizes = new Map([['a.png', { width: 100, height: 100 }], ['b.png', { width: 100, height: 100 }]]);
+  const flat = [image('a', 0, 0, 0, 100), image('b', 0, 50, 0, 100)];
+  assert.throws(() => planComposite(compositeContents(flat, new Set(['a', 'b']), false), sizes, 4096, {}, pixelBudget.desktop, 16), /The selection has no size/);
+});

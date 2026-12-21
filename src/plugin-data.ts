@@ -42,13 +42,13 @@ export function gapSetting(value: number): number {
   return value;
 }
 
-/** The longest side of a copied composite, in whole pixels. Throws outside the allowed range. */
 /** The margin around a copied composite, in canvas pixels. Throws outside the allowed range. */
 export function copyMarginSetting(value: number): number {
   if (!Number.isFinite(value) || value < copyMargins.min || value > copyMargins.max) throw new Error(`Enter a margin from ${copyMargins.min} to ${copyMargins.max}.`);
   return value;
 }
 
+/** The longest side of a copied composite, in whole pixels. Throws outside the allowed range. */
 export function copyLimitSetting(value: number): number {
   if (!Number.isInteger(value) || value < copyLimits.min || value > copyLimits.max) throw new Error(`Enter a whole number of pixels from ${copyLimits.min} to ${copyLimits.max}.`);
   return value;
