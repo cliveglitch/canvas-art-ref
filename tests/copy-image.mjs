@@ -14,22 +14,24 @@ const text = (id, x = 0, y = 0, width = 100, height = 100) => ({ id, type: 'text
  */
 async function fixture({ missing = [], fail, settings = {}, canWrite = true } = {}) {
   const canvas = memoryCanvas();
-  const { data } = await pluginData(settings);
+  // No margin unless a test asks for one, so sizes below are the drawn content alone.
+  const { data } = await pluginData({ copyMargin: 0, ...settings });
   const app = { vault: { getAbstractFileByPath: path => missing.includes(path) ? null : new TFile(path) } };
-  const copied = [], laidOut = [], disposed = [];
+  const copied = [], laidOut = [], disposed = [], cardOptions = [];
   const output = {
     canWrite: () => canWrite,
     async write(png) { if (fail) throw new Error(fail); copied.push(await png); },
     async png(file) { return file.path; },
-    async cards(nodes) {
+    async cards(nodes, source, options) {
       laidOut.push(nodes.map(node => node.id));
+      cardOptions.push(options);
       const extents = new Map(nodes.map(node => [node.id, node.type === 'group' ? { x: node.x, y: node.y - 30, width: node.width, height: node.height + 30 } : node]));
       return { extents, window: undefined, paint() {}, dispose: () => disposed.push(true) };
     },
     async draw(composite) { return composite; },
   };
   const copy = new CopyImage(app, canvas, data, new ImageSizes(app, async () => ({ width: 200, height: 200 })), output);
-  return { canvas, copy, copied, laidOut, disposed, data, output };
+  return { canvas, copy, copied, laidOut, disposed, data, output, cardOptions };
 }
 /** The menu items Copy image adds, with a way to click each. */
 function menuOf(copy, board, clicked) {
@@ -207,4 +209,14 @@ test('a refused clipboard write keeps the copy locked until the image is ready',
   assert.equal(notices.at(-1), 'Already copying. Try again when it finishes.');
   finish(); await first;
   assert.equal(notices.at(-1), 'Keep Obsidian in front until copying finishes, then try again.');
+});
+
+test('the margin adds transparent space around the picture, and image names follow their setting', async () => {
+  const { canvas, copy, copied, cardOptions } = await fixture({ settings: { copyMargin: 10, copyNames: false } });
+  canvas.board([image('a'), text('note', 200)], { selected: ['a', 'note'] });
+  copy.command().checkCallback(false);
+  await settle();
+  // 300 × 100 of cards plus 10 on each side, drawn at 2×.
+  assert.deepEqual([copied[0].width, copied[0].height, copied[0].origin], [640, 240, { x: -10, y: -10 }]);
+  assert.deepEqual(cardOptions, [{ imageNames: false }]);
 });

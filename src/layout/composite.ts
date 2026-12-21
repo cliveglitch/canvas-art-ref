@@ -43,9 +43,10 @@ export function compositeContents(nodes: NodeData[], selected: ReadonlySet<strin
  * The chosen cards in one picture, as they appear on the canvas: groups behind everything else, then cards in drawing order,
  * each image fitted and centered in its card, or in the box inside its frame when cards are drawn. The frame takes in every drawn
  * card and group, using `layout.extents` where they reach beyond their bounds, as labels do. The resolution matches the sharpest image,
- * capped so the longest side is at most `limit` and the picture has at most `maxPixels`. Throws when nothing is chosen.
+ * capped so the longest side is at most `limit` and the picture has at most `maxPixels`. `margin` adds transparent space
+ * around the frame, in canvas pixels. Throws when nothing is chosen.
  */
-export function planComposite(contents: CompositeContents, sizes: ReadonlyMap<string, Size>, limit: number, layout: CompositeLayout = {}, maxPixels: number = pixelBudget.desktop): Composite {
+export function planComposite(contents: CompositeContents, sizes: ReadonlyMap<string, Size>, limit: number, layout: CompositeLayout = {}, maxPixels: number = pixelBudget.desktop, margin = 0): Composite {
   const { images, cards, groups, order } = contents;
   const extents = layout.extents ?? new Map<string, Rect>(), media = layout.media ?? new Map<string, Rect>();
   // Groups only frame the picture unless they are drawn.
@@ -62,7 +63,8 @@ export function planComposite(contents: CompositeContents, sizes: ReadonlyMap<st
     const width = natural.width * fit, height = natural.height * fit;
     return [node.id, { kind: 'image' as const, id: node.id, file: node.file!, natural, framed: extents.has(node.id), x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height }];
   }));
-  const frame = bounds([...images, ...cards, ...groups].map(node => extents.get(node.id) ?? node));
+  const content = bounds([...images, ...cards, ...groups].map(node => extents.get(node.id) ?? node));
+  const frame = { x: content.x - margin, y: content.y - margin, width: content.width + 2 * margin, height: content.height + 2 * margin };
   if (!(frame.width > 0 && frame.height > 0)) throw new Error('The selection has no size.');
   let scale = Math.min(sharpest || 1, limit / Math.max(frame.width, frame.height), Math.sqrt(maxPixels / (frame.width * frame.height)));
   const size = (by: number): [number, number] => [Math.max(1, Math.round(frame.width * by)), Math.max(1, Math.round(frame.height * by))];

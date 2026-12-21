@@ -23,7 +23,9 @@ async function fixture(stored = { images: 'Art', notes: '', gap: 30 }) {
 
 test('the declarative settings read the plugin defaults and validate inline', async () => {
   const { tab, controls } = await fixture();
-  assert.deepEqual([...controls.keys()], ['images', 'notes', 'gap', 'copyCards', 'copyLimit']);
+  assert.deepEqual([...controls.keys()], ['images', 'notes', 'gap', 'copyCards', 'copyNames', 'copyMargin', 'copyLimit']);
+  assert.deepEqual([tab.getControlValue('copyNames'), tab.getControlValue('copyMargin')], [true, 16]);
+  assert.equal(controls.get('copyMargin').validate(-1), 'Enter a margin from 0 to 200.');
   assert.equal(tab.getControlValue('copyCards'), true);
   assert.equal(tab.getControlValue('copyLimit'), 4096);
   assert.equal(controls.get('copyLimit').validate(100), 'Enter a whole number of pixels from 256 to 16384.');
@@ -70,4 +72,14 @@ test('the legacy Save defaults button writes every setting at once, or none when
   assert.deepEqual([storage.value.gap, storage.value.copyLimit], [40, 8192]);
   assert.throws(() => data.setDefaults({ images: 'Art', notes: '' }, 50, 100), /whole number of pixels/);
   assert.deepEqual([data.gap, data.copyLimit], [40, 8192]);
+});
+
+test('image names and the margin save on their own, and the legacy button saves the margin with the rest', async () => {
+  const { tab, data, storage } = await fixture();
+  await tab.setControlValue('copyNames', false);
+  await tab.setControlValue('copyMargin', 40);
+  assert.deepEqual([storage.value.copyNames, storage.value.copyMargin], [false, 40]);
+  await assert.rejects(tab.setControlValue('copyMargin', 500));
+  await data.setDefaults({ images: 'Art', notes: '' }, 30, 4096, 0);
+  assert.equal(storage.value.copyMargin, 0);
 });

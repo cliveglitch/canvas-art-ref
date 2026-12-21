@@ -15,6 +15,12 @@ export interface CardArt {
   dispose(): void;
 }
 
+/** How cards are drawn. */
+export interface CardArtOptions {
+  /** Whether image cards keep their file names above them. */
+  imageNames: boolean;
+}
+
 /** A built card: its element, the labels outside it, and for image cards the box its image fills. */
 interface Built { element: HTMLElement; labels: HTMLElement[]; media?: HTMLElement }
 
@@ -27,7 +33,7 @@ const skipped = '.canvas-node-content-blocker, .markdown-preview-pusher, .copy-c
  * Text cards and notes are drawn with their text, headings, emphasis, lists, quotes and code; link and other file cards with their name;
  * image cards with their frame and name, leaving the image to the caller. `source` is the canvas path text cards' links resolve from.
  */
-export async function cardArt(app: App, doc: Document, nodes: NodeData[], source: string): Promise<CardArt> {
+export async function cardArt(app: App, doc: Document, nodes: NodeData[], source: string, options: CardArtOptions): Promise<CardArt> {
   const win = doc.defaultView ?? window;
   const origin = bounds(nodes);
   const component = new Component();
@@ -46,7 +52,7 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
   try {
     // Each card's element is created before its first wait, so cards keep their order while notes load together.
     // Every build settles before cleanup, so none is left rendering into a removed stage.
-    const cards = await Promise.allSettled(nodes.map(node => build(app, board, node, origin, source, component)));
+    const cards = await Promise.allSettled(nodes.map(node => build(app, board, node, origin, source, component, options)));
     for (const [index, card] of cards.entries()) {
       if (card.status === 'rejected') throw card.reason;
       built.set(nodes[index]!.id, card.value);
@@ -81,7 +87,7 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
 }
 
 /** A card or group with the same structure and classes Canvas gives it. */
-async function build(app: App, board: HTMLElement, node: NodeData, origin: Rect, source: string, component: Component): Promise<Built> {
+async function build(app: App, board: HTMLElement, node: NodeData, origin: Rect, source: string, component: Component, options: CardArtOptions): Promise<Built> {
   const element = board.createDiv({ cls: node.type === 'group' ? 'canvas-node canvas-node-group' : 'canvas-node' });
   element.setCssStyles({ position: 'absolute', left: node.x - origin.x + 'px', top: node.y - origin.y + 'px', width: node.width + 'px', height: node.height + 'px', transform: 'none' });
   const color = typeof node.color === 'string' && node.color ? node.color : undefined;
@@ -117,10 +123,11 @@ async function build(app: App, board: HTMLElement, node: NodeData, origin: Rect,
   else if (node.type === 'file' && typeof node.file === 'string') {
     const file = app.vault.getAbstractFileByPath(node.file);
     const note = file instanceof TFile && file.extension === 'md';
-    // Canvas names notes without their extension, and other files with it.
-    label('canvas-node-label', file instanceof TFile ? note ? file.basename : file.name : node.file);
+    const image = isImagePath(node.file);
+    // Canvas names notes without their extension, and other files with it. Image names can be left out of copies.
+    if (!image || options.imageNames) label('canvas-node-label', file instanceof TFile ? note ? file.basename : file.name : node.file);
     // The composite draws the image itself into the content box.
-    if (isImagePath(node.file)) { content.addClasses(['media-embed', 'image-embed']); return { element, labels, media: content }; }
+    if (image) { content.addClasses(['media-embed', 'image-embed']); return { element, labels, media: content }; }
     if (note) await markdown(section(app, file, await app.vault.cachedRead(file), node.subpath), file.path, file.basename);
     else named(file instanceof TFile ? file.name : node.file);
   } else if (node.type === 'link' && typeof node.url === 'string') {

@@ -37,6 +37,7 @@ Select several images, cards or a group and choose **Copy as one image** to copy
 
 - Card text keeps its headings, emphasis, lists, checkboxes, quotes and code. Images and other media embedded in notes, note properties, and link previews are left out; a link card shows its address.
 - Turn off **Copy cards and groups** in settings to copy only the images, without frames or names.
+- Turn off **Copy image file names** to leave the names above images out, and set **Copy as one image margin** (16 canvas pixels by default) for transparent space around the picture.
 - The picture matches the resolution of the sharpest image, and is at least twice canvas size when it has cards, up to the **Copy as one image size** setting (4096 pixels on the longest side by default). Larger sizes take longer to copy and paste.
 
 Both are the **Copy selected images** command, so one hotkey, set in **Settings → Hotkeys**, does either: a single image is copied as itself, and anything more as one image.

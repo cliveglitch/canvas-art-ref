@@ -100,14 +100,14 @@ export class CopyImage {
   /** Measure the images and lay out the cards together, then plan and draw the picture. */
   private async render({ contents, drawCards, source }: CompositeTarget): Promise<{ png: Blob; composite: Composite }> {
     const measuring = this.sizes.measure(contents.images.map(node => node.file!));
-    const laying = drawCards ? this.output.cards([...contents.groups, ...contents.images, ...contents.cards], source) : Promise.resolve(undefined);
+    const laying = drawCards ? this.output.cards([...contents.groups, ...contents.images, ...contents.cards], source, { imageNames: this.data.copyNames }) : Promise.resolve(undefined);
     const [sizes, art] = await Promise.allSettled([measuring, laying]);
     const cards = art.status === 'fulfilled' ? art.value : undefined;
     try {
       if (sizes.status === 'rejected') throw sizes.reason;
       if (art.status === 'rejected') throw art.reason;
       if (!this.enabled) throw new Error('Canvas Art Ref was turned off.');
-      const composite = planComposite(contents, sizes.value, this.data.copyLimit, cards, Platform.isMobile ? pixelBudget.mobile : pixelBudget.desktop);
+      const composite = planComposite(contents, sizes.value, this.data.copyLimit, cards, Platform.isMobile ? pixelBudget.mobile : pixelBudget.desktop, this.data.copyMargin);
       return { png: await this.output.draw(composite, cards), composite };
     } finally { cards?.dispose(); }
   }

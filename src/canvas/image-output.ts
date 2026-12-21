@@ -1,5 +1,5 @@
 import { Platform, TFile, type App } from 'obsidian';
-import { cardArt, type CardArt } from './card-art';
+import { cardArt, type CardArt, type CardArtOptions } from './card-art';
 import type { NodeData } from './data';
 import type { Composite } from '../layout/composite';
 
@@ -12,7 +12,7 @@ export interface ImageOutput {
   /** An image file as PNG. */
   png(file: TFile): Promise<Blob>;
   /** Lay out cards and groups as the canvas styles them; `source` is the canvas path that text cards' links resolve from. */
-  cards(nodes: NodeData[], source: string): Promise<CardArt>;
+  cards(nodes: NodeData[], source: string, options: CardArtOptions): Promise<CardArt>;
   /** Draw a composite. */
   draw(composite: Composite, cards?: CardArt): Promise<Blob>;
 }
@@ -61,7 +61,7 @@ export function liveOutput(app: App): ImageOutput {
         } finally { canvas.release(); }
       } finally { source.release(); }
     },
-    cards: (nodes, source) => cardArt(app, activeDocument, nodes, source),
+    cards: (nodes, source, options) => cardArt(app, activeDocument, nodes, source, options),
     async draw(composite, cards) {
       const { scale, origin } = composite;
       // In the window the cards were laid out in, so the canvas finds the same loaded fonts, even if focus moved since.

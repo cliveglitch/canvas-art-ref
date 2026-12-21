@@ -1,8 +1,10 @@
 import { Modal, Notice, PluginSettingTab, Setting, type App, type Plugin, type SettingDefinitionItem } from 'obsidian';
-import { copyLimitSetting, copyLimits, folderSetting, gapLimits, gapSetting, type Folders, type PluginData } from '../plugin-data';
+import { copyLimitSetting, copyLimits, copyMarginSetting, copyMargins, folderSetting, gapLimits, gapSetting, type Folders, type PluginData } from '../plugin-data';
 import { ensureFolder } from '../storage/folders';
 
 const copyCardsDesc = 'Copy as one image draws the selection as it looks on the canvas: text cards, notes and links, group frames and names, and image frames and file names. Turn off to copy only the images.';
+const copyNamesDesc = 'With Copy cards and groups on, Copy as one image shows each image\'s file name above it, as on the canvas. Turn off to leave the names out.';
+const copyMarginDesc = `Transparent space around the picture Copy as one image makes, from ${copyMargins.min} to ${copyMargins.max} canvas pixels.`;
 const copyLimitDesc = `Longest side, in pixels, of the picture Copy as one image makes, from ${copyLimits.min} to ${copyLimits.max}. Larger pictures take longer to copy and paste.`;
 
 function fields(container: HTMLElement, values: Folders, inherited?: Folders): void {
@@ -56,15 +58,19 @@ export class CanvasArtRefSettingsTab extends PluginSettingTab {
       folder('notes', 'Notes folder', 'New Markdown notes. Text cards stay in the canvas.'),
       { name: 'Image spacing', desc: 'Spacing for image arrangements and distribution, from 0 to 200 canvas pixels.', control: { type: 'number', key: 'gap', min: gapLimits.min, max: gapLimits.max, validate: value => problem(() => gapSetting(value)) } },
       { name: 'Copy cards and groups', desc: copyCardsDesc, control: { type: 'toggle', key: 'copyCards' } },
+      { name: 'Copy image file names', desc: copyNamesDesc, control: { type: 'toggle', key: 'copyNames' } },
+      { name: 'Copy as one image margin', desc: copyMarginDesc, control: { type: 'number', key: 'copyMargin', min: copyMargins.min, max: copyMargins.max, validate: value => problem(() => copyMarginSetting(value)) } },
       { name: 'Copy as one image size', desc: copyLimitDesc, control: { type: 'number', key: 'copyLimit', min: copyLimits.min, max: copyLimits.max, validate: value => problem(() => copyLimitSetting(value)) } },
     ];
   }
-  getControlValue(key: string): unknown { return key === 'gap' ? this.data.gap : key === 'copyLimit' ? this.data.copyLimit : key === 'copyCards' ? this.data.copyCards : this.data.defaults[key as keyof Folders]; }
+  getControlValue(key: string): unknown { return key === 'gap' ? this.data.gap : key === 'copyLimit' ? this.data.copyLimit : key === 'copyCards' ? this.data.copyCards : key === 'copyNames' ? this.data.copyNames : key === 'copyMargin' ? this.data.copyMargin : this.data.defaults[key as keyof Folders]; }
   async setControlValue(key: string, value: unknown): Promise<void> {
     const folders = this.data.defaults;
     if (key === 'gap') return this.data.setDefaults(folders, value as number);
     if (key === 'copyLimit') return this.data.setCopyLimit(value as number);
     if (key === 'copyCards') return this.data.setCopyCards(value as boolean);
+    if (key === 'copyNames') return this.data.setCopyNames(value as boolean);
+    if (key === 'copyMargin') return this.data.setCopyMargin(value as number);
     folders[key as keyof Folders] = value as string;
     await this.data.setDefaults(await validate(this.app, folders), this.data.gap);
   }
@@ -77,13 +83,16 @@ export class CanvasArtRefSettingsTab extends PluginSettingTab {
     let gap = String(this.data.gap);
     new Setting(this.containerEl).setName('Image spacing').setDesc('Spacing for image arrangements and distribution, from 0 to 200 canvas pixels.').addText(text => text.setValue(gap).onChange(value => gap = value));
     new Setting(this.containerEl).setName('Copy cards and groups').setDesc(copyCardsDesc).addToggle(toggle => toggle.setValue(this.data.copyCards).onChange(value => this.data.setCopyCards(value).catch(() => new Notice('Could not save settings.'))));
+    new Setting(this.containerEl).setName('Copy image file names').setDesc(copyNamesDesc).addToggle(toggle => toggle.setValue(this.data.copyNames).onChange(value => this.data.setCopyNames(value).catch(() => new Notice('Could not save settings.'))));
+    let margin = String(this.data.copyMargin);
+    new Setting(this.containerEl).setName('Copy as one image margin').setDesc(copyMarginDesc).addText(text => text.setValue(margin).onChange(value => margin = value));
     let limit = String(this.data.copyLimit);
     new Setting(this.containerEl).setName('Copy as one image size').setDesc(copyLimitDesc).addText(text => text.setValue(limit).onChange(value => limit = value));
     new Setting(this.containerEl).addButton(button => button.setButtonText('Save defaults').setCta().onClick(async () => {
       button.setDisabled(true);
       try {
-        const spacing = gapSetting(Number(gap)), size = copyLimitSetting(Number(limit));
-        await this.data.setDefaults(await validate(this.app, values), spacing, size); new Notice('Settings saved.');
+        const spacing = gapSetting(Number(gap)), size = copyLimitSetting(Number(limit)), space = copyMarginSetting(Number(margin));
+        await this.data.setDefaults(await validate(this.app, values), spacing, size, space); new Notice('Settings saved.');
       } catch (error) { new Notice(error instanceof Error ? error.message : 'Could not save settings.'); }
       button.setDisabled(false);
     }));

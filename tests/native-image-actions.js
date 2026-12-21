@@ -155,6 +155,8 @@ nativeTest('image actions', async t => {
     // The expected sizes below assume cards are drawn at the default size limit, whatever the saved settings; the harness restores them.
     await t.plugin().pluginData.setCopyCards(true);
     await t.plugin().pluginData.setCopyLimit(4096);
+    await t.plugin().pluginData.setCopyNames(true);
+    await t.plugin().pluginData.setCopyMargin(0);
     // a shows its 400-pixel-wide SVG 180 wide, the sharpest of the three, so the 1100 × 900 group is drawn at 20/9.
     // With cards on, the group's name and the image frames are drawn too. a's image fills the 172 × 82 box inside its frame,
     // which makes it sharper still, and the name reaches 34.5 above the group.

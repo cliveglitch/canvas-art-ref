@@ -15,7 +15,7 @@ const nativeTest = async (name, body) => {
   const wait = delay => new Promise(resolve => window.setTimeout(resolve, delay));
   const checks = [], leaves = [], created = [], fixtures = [], leaked = [];
   const previousLeaf = app.workspace.getMostRecentLeaf();
-  const original = { folders: data().defaults, gap: data().gap, source: data().sizeSource, copyLimit: data().copyLimit, copyCards: data().copyCards };
+  const original = { folders: data().defaults, gap: data().gap, source: data().sizeSource, copyLimit: data().copyLimit, copyCards: data().copyCards, copyNames: data().copyNames, copyMargin: data().copyMargin };
   let failure;
   const t = {
     root, prefix, wait, plugin,
@@ -82,6 +82,8 @@ const nativeTest = async (name, body) => {
     if (data().sizeSource !== original.source) await data().setSizeSource(original.source);
     if (data().copyLimit !== original.copyLimit) await data().setCopyLimit(original.copyLimit);
     if (data().copyCards !== original.copyCards) await data().setCopyCards(original.copyCards);
+    if (data().copyNames !== original.copyNames) await data().setCopyNames(original.copyNames);
+    if (data().copyMargin !== original.copyMargin) await data().setCopyMargin(original.copyMargin);
     await data().forget(root);
     if (previousLeaf?.view?.containerEl?.isConnected) app.workspace.setActiveLeaf(previousLeaf, { focus: true });
   }
