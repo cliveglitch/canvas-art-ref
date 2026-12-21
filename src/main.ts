@@ -32,6 +32,6 @@ export default class CanvasArtRefPlugin extends Plugin {
     const integration = this.addChild(new CanvasIntegration(this.app, this.pluginData, this.actions, canvas));
     this.addChild(canvas);
     this.addSettingTab(new CanvasArtRefSettingsTab(this, this.pluginData));
-    for (const command of [...this.actions.commands(), ...integration.commands(), ...copy.commands()]) this.addCommand(command);
+    for (const command of [...this.actions.commands(), ...integration.commands(), copy.command()]) this.addCommand(command);
   }
 }

@@ -143,22 +143,22 @@ nativeTest('image actions', async t => {
   try {
     await restore(['outside']);
     canvas.setReadonly(true);
-    const copy = app.commands.commands['canvas-art-ref:copy-image'], composite = app.commands.commands['canvas-art-ref:copy-images-as-one'];
-    check(copy.checkCallback(true) && !composite.checkCallback(true), 'Copy image, not Copy as one image, is available for one image on a read-only canvas');
-    let bitmap = await copied(copy);
+    // One command copies a single image as itself, and several images or a group as one image.
+    const command = app.commands.commands['canvas-art-ref:copy-images'];
+    check(command.checkCallback(true), 'Copy selected images is available for one image on a read-only canvas');
+    let bitmap = await copied(command);
     check(bitmap.width === 400 && bitmap.height === 200, 'Copy image puts the SVG on the clipboard as a PNG at its natural size');
     select(['group']);
-    check(composite.checkCallback(true), 'Copy as one image is available for a group');
     // a shows its 400-pixel-wide SVG 180 wide, the sharpest of the three, so the 1100 × 900 group is drawn at 20/9.
-    bitmap = await copied(composite);
+    bitmap = await copied(command);
     check(bitmap.width === 2444 && bitmap.height === 2000, 'Copy as one image frames the group at the sharpest image\'s resolution');
     check(same(pixel(bitmap, 390 * 20 / 9, 345 * 20 / 9), [111, 155, 154, 255]), 'Copy as one image draws each image where its card is');
     check(pixel(bitmap, 10, 10)[3] === 0, 'Copy as one image leaves the space around images transparent');
     await t.plugin().pluginData.setCopyLimit(512);
-    bitmap = await copied(composite);
-    check(bitmap.width === 512 && bitmap.height === 419, 'Copy as one image keeps within the size setting');
     select(['a', 'b']);
-    check(!copy.checkCallback(true) && composite.checkCallback(true), 'Several images offer only Copy as one image');
+    bitmap = await copied(command);
+    // a and b span 430 × 400 canvas pixels; at a's 20/9 that is over 512, so the size setting caps it.
+    check(bitmap.width === 512 && bitmap.height === Math.round(400 * 512 / 430), 'Several images copy as one image within the size setting');
   } finally {
     canvas.setReadonly(false); select([]);
     if (saved.length) await navigator.clipboard.write(saved).catch(() => {}); else await navigator.clipboard.writeText('');

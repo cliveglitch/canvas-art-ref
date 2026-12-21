@@ -57,25 +57,33 @@ test('Copy as one image targets several images, or a group with images, and the 
   assert.deepEqual(titles(), []);
 });
 
-test('the menu items and commands copy, on read-only canvases too', async () => {
+test('the menu items copy, on read-only canvases too', async () => {
   const { canvas, copy, copied } = await fixture();
-  const [single, composite] = copy.commands();
-  assert.deepEqual([single.id, composite.id], ['copy-image', 'copy-images-as-one']);
-  assert.equal(single.checkCallback(true), false, 'no active canvas');
   const board = canvas.board([image('a'), image('b', 200)], { selected: ['b'] });
   board.readonly = true;
-  assert.equal(single.checkCallback(true), true);
-  assert.equal(composite.checkCallback(true), false);
   menuOf(copy, board)[0].click();
   await settle();
   assert.deepEqual(copied, ['b.png']);
   assert.equal(notices.at(-1), 'Image copied.');
   board.selection = new Set(['a', 'b']);
-  assert.equal(single.checkCallback(true), false);
-  composite.checkCallback(false);
+  menuOf(copy, board)[0].click();
   await settle(); await settle();
   assert.deepEqual(copied[1], { width: 600, height: 200, draws: [{ file: 'a.png', x: 0, y: 0, width: 200, height: 200 }, { file: 'b.png', x: 400, y: 0, width: 200, height: 200 }] });
   assert.equal(notices.at(-1), 'Copied as one 600 × 200 image.');
+});
+
+test('one command, for one hotkey, copies a single image as itself and several images or a group as one image', async () => {
+  const { canvas, copy, copied } = await fixture();
+  const command = copy.command();
+  assert.equal(command.id, 'copy-images');
+  assert.equal(command.checkCallback(true), false, 'no active canvas');
+  const board = canvas.board([group('g', -50, -50, 200, 200), image('a'), image('b', 200), { id: 'note', type: 'text', x: 400, y: 0, width: 100, height: 100 }], { selected: ['note'] });
+  board.readonly = true;
+  assert.equal(command.checkCallback(true), false, 'no images selected');
+  const run = async ids => { board.selection = new Set(ids); assert.equal(command.checkCallback(false), true); await settle(); await settle(); return copied.at(-1); };
+  assert.equal(await run(['b']), 'b.png');
+  assert.deepEqual([(await run(['a', 'b'])).width, copied.at(-1).height], [600, 200]);
+  assert.deepEqual([(await run(['g'])).width, copied.at(-1).height], [400, 400], 'a group with one image is copied with its frame');
 });
 
 test('a missing file or a failed clipboard write shows a notice', async () => {

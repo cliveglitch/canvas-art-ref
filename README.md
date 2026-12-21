@@ -29,11 +29,13 @@ Create an Obsidian group or make a selection with your cursor and right click it
 
 ## Copy image
 
-Right-click a single image and choose **Copy image** to put it on the system clipboard, ready to paste into a painting app, chat or browser. It is also the **Copy selected image** command, so you can give it a hotkey in **Settings → Hotkeys**. Ctrl+C stays Canvas's own copy of cards.
+Right-click a single image and choose **Copy image** to put it on the system clipboard, ready to paste into a painting app, chat or browser. Ctrl+C stays Canvas's own copy of cards.
 
 Images are copied as PNG at their full resolution. Animated GIFs copy their first frame.
 
-Select several images or a group and choose **Copy as one image** (or the **Copy selected images as one image** command) to copy them as a single picture, laid out as they are on the canvas. A group is copied with its full frame. Text cards and notes are left out, and empty space is transparent. The picture matches the resolution of the sharpest image, up to the **Copy as one image size** setting (4096 pixels on the longest side by default). Larger sizes take longer to copy and paste.
+Select several images or a group and choose **Copy as one image** to copy them as a single picture, laid out as they are on the canvas. A group is copied with its full frame. Text cards and notes are left out, and empty space is transparent. The picture matches the resolution of the sharpest image, up to the **Copy as one image size** setting (4096 pixels on the longest side by default). Larger sizes take longer to copy and paste.
+
+Both are the **Copy selected images** command, so one hotkey, set in **Settings → Hotkeys**, does either: a single image is copied as itself, and several images or a group as one image.
 
 ## Asset folders
 

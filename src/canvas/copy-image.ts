@@ -47,21 +47,24 @@ export class CopyImage {
     if (composite) menu.addItem(item => item.setTitle('Copy as one image').setIcon('images').onClick(() => void this.copyComposite(composite)));
   }
 
-  /** Both are available on any active canvas, read-only ones included, when their selection applies. */
-  commands(): Command[] {
-    const command = <T>(id: string, name: string, target: (board: Board) => T | undefined, run: (value: T) => Promise<void>): Command => ({
-      id, name,
+  /**
+   * One command, so one hotkey copies whatever is selected: several images, or a group, as one image; otherwise the single image.
+   * Available on any active canvas, read-only ones included.
+   */
+  command(): Command {
+    return {
+      id: 'copy-images', name: 'Copy selected images',
       checkCallback: checking => {
         const board = this.canvas.active();
-        const value = board && target(board);
-        if (value && !checking) void run(value);
-        return !!value;
+        const composite = board && this.compositeTarget(board);
+        const node = board && !composite ? this.target(board) : undefined;
+        if (!checking) {
+          if (composite) void this.copyComposite(composite);
+          else if (node) void this.copy(node);
+        }
+        return !!(composite || node);
       },
-    });
-    return [
-      command('copy-image', 'Copy selected image', board => this.target(board), node => this.copy(node)),
-      command('copy-images-as-one', 'Copy selected images as one image', board => this.compositeTarget(board), target => this.copyComposite(target)),
-    ];
+    };
   }
 
   /** Copy an image card's file. Failures show a notice. */
