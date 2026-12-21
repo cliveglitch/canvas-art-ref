@@ -1,6 +1,6 @@
 # PureRef is the behaviour reference
 
-Image actions reproduce the behaviour in PureRef's handbook (Arrange, Align, Normalize, reverse on repeat, From first / Average), and approximate it where the handbook is silent or Canvas works differently. A change that departs from PureRef needs a reason recorded here. The plugin's own additions are acting on all images inside a selected canvas group, and Optimize group.
+Image actions reproduce the behaviour in PureRef's handbook (Arrange, Align, Normalize, reverse on repeat, From first / Average), and approximate it where the handbook is silent or Canvas works differently. A change that departs from PureRef needs a reason recorded here. The plugin's own additions are acting on all images inside a selected canvas group, Optimize group, and Copy as one image.
 
 ## Consequences
 

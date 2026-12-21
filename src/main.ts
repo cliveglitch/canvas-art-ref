@@ -3,6 +3,7 @@ import { PluginData } from './plugin-data';
 import { ObsidianCanvas } from './canvas/adapter';
 import { AdditionOrder } from './canvas/addition-order';
 import { ImageActions } from './canvas/image-actions';
+import { ImageSizes } from './canvas/image-sizes';
 import { CanvasIntegration } from './canvas/integration';
 import { CopyImage } from './canvas/copy-image';
 import { StorageRouting } from './storage/routing';
@@ -19,11 +20,13 @@ export default class CanvasArtRefPlugin extends Plugin {
     // Everything that listens to Canvas subscribes before the adapter loads and finds the open canvases.
     const canvas = this.canvas = new ObsidianCanvas(this.app);
     const additions = new AdditionOrder(this.pluginData, canvas);
-    this.actions = new ImageActions(this.app, this.pluginData, additions, canvas);
+    // One cache of natural image sizes for layout and copying.
+    const sizes = new ImageSizes(this.app);
+    this.actions = new ImageActions(this.app, this.pluginData, additions, canvas, sizes);
     this.register(() => this.actions.stop());
     new StorageRouting(this.app, this.pluginData, canvas);
-    // Subscribed before the image action menus, so Copy image comes first.
-    const copy = new CopyImage(this.app, canvas);
+    // Subscribed before the image action menus, so the copy items come first.
+    const copy = new CopyImage(this.app, canvas, this.pluginData, sizes);
     this.register(() => copy.stop());
     canvas.onContextMenu((menu, board, clicked) => copy.menu(menu, board, clicked));
     const integration = this.addChild(new CanvasIntegration(this.app, this.pluginData, this.actions, canvas));

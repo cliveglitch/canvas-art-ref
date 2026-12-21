@@ -122,27 +122,66 @@ nativeTest('image actions', async t => {
   check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'Read-only mode disables all 18 image commands');
   canvas.setReadonly(false); select([]);
   check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'All image commands remain selection-based');
-  // Copy image puts an SVG on the clipboard as a PNG at its natural size, then the previous clipboard comes back.
-  const saved = await navigator.clipboard.read().catch(() => []);
-  try {
+  // Copy image and Copy as one image put PNGs on the clipboard, then the previous clipboard comes back.
+  // The backup is read in full before anything is written; if the clipboard cannot be read, the checks stop here.
+  const saved = await Promise.all((await navigator.clipboard.read()).filter(item => item.types.length).map(async item =>
+    new ClipboardItem(Object.fromEntries(await Promise.all(item.types.map(async type => [type, await item.getType(type)]))))));
+  /** Run a copy command and decode the PNG it puts on the clipboard. */
+  const copied = async command => {
     await navigator.clipboard.writeText('canvas-art-ref copy check');
-    canvas.setReadonly(true); select(['outside']);
-    const copy = app.commands.commands['canvas-art-ref:copy-image'];
-    check(copy.checkCallback(true), 'Copy image is available for one image on a read-only canvas');
-    copy.checkCallback(false);
-    let png;
-    for (let attempt = 0; attempt < 60 && !png; attempt++) {
+    command.checkCallback(false);
+    for (let attempt = 0; attempt < 100; attempt++) {
       await wait(50);
       const [item] = await navigator.clipboard.read();
-      if (item?.types.includes('image/png')) png = await item.getType('image/png');
+      if (item?.types.includes('image/png')) return createImageBitmap(await item.getType('image/png'));
     }
-    check(!!png, 'Copy image puts a PNG on the system clipboard');
-    const bitmap = await createImageBitmap(png);
-    check(bitmap.width === 400 && bitmap.height === 200, 'The copied PNG has the natural size of the SVG');
+    throw new Error('Timed out waiting for a PNG on the clipboard.');
+  };
+  const probe = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+  const pixel = (bitmap, x, y) => {
+    probe.clearRect(0, 0, 1, 1);
+    probe.drawImage(bitmap, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1);
+    return [...probe.getImageData(0, 0, 1, 1).data];
+  };
+  try {
+    await restore(['outside']);
+    canvas.setReadonly(true);
+    // One command copies a single image as itself, and several images or a group as one image.
+    const command = app.commands.commands['canvas-art-ref:copy-images'];
+    check(command.checkCallback(true), 'Copy selected images is available for one image on a read-only canvas');
+    let bitmap = await copied(command);
+    check(bitmap.width === 400 && bitmap.height === 200, 'Copy image puts the SVG on the clipboard as a PNG at its natural size');
+    select(['group']);
+    // The expected sizes below assume cards are drawn at the default size limit, whatever the saved settings; the harness restores them.
+    await t.plugin().pluginData.setCopyCards(true);
+    await t.plugin().pluginData.setCopyLimit(4096);
+    await t.plugin().pluginData.setCopyNames(true);
+    await t.plugin().pluginData.setCopyMargin(0);
+    // a shows its 400-pixel-wide SVG 180 wide, the sharpest of the three, so the 1100 × 900 group is drawn at 20/9.
+    // With cards on, the group's name and the image frames are drawn too. a's image fills the 172 × 82 box inside its frame,
+    // which makes it sharper still, and the name reaches 34.5 above the group.
+    const framed = 400 / 164, label = 34.5;
+    bitmap = await copied(command);
+    check(bitmap.width === Math.round(1100 * framed) && bitmap.height === Math.round((900 + label) * framed), 'Copy as one image makes room for the group name above the group');
+    const at = (x, y) => pixel(bitmap, x * framed, (y + label) * framed);
+    check(pixel(bitmap, 12, 12)[3] === 255, 'The group name is drawn');
+    check(at(1, 450)[3] === 255, 'The group frame is drawn');
+    check(at(890, 700)[3] === 255, 'The text card is drawn');
+    check(same(at(390, 345).slice(0, 3), [111, 155, 154]), 'The image is drawn inside its frame');
+    check(at(301, 345)[3] === 255 && !same(at(301, 345).slice(0, 3), [111, 155, 154]), 'The image frame is drawn around it');
+    await t.plugin().pluginData.setCopyCards(false);
+    bitmap = await copied(command);
+    check(bitmap.width === 2444 && bitmap.height === 2000, 'With cards off, Copy as one image frames the group at the sharpest image\'s resolution');
+    check(same(pixel(bitmap, 390 * 20 / 9, 345 * 20 / 9), [111, 155, 154, 255]), 'Copy as one image draws each image where its card is');
+    check(pixel(bitmap, 10, 10)[3] === 0, 'Copy as one image leaves the space around images transparent');
+    await t.plugin().pluginData.setCopyLimit(512);
     select(['a', 'b']);
-    check(!copy.checkCallback(true), 'Copy image is unavailable for several images');
+    bitmap = await copied(command);
+    // a and b span 430 × 400 canvas pixels; at a's 20/9 that is over 512, so the size setting caps it.
+    check(bitmap.width === 512 && bitmap.height === Math.round(400 * 512 / 430), 'Several images copy as one image within the size setting');
   } finally {
     canvas.setReadonly(false); select([]);
-    if (saved.length) await navigator.clipboard.write(saved).catch(() => {}); else await navigator.clipboard.writeText('');
+    // A failed restore fails the run, so it is never silent.
+    if (saved.length) await navigator.clipboard.write(saved); else await navigator.clipboard.writeText('');
   }
 });

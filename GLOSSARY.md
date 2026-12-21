@@ -55,6 +55,10 @@ Repeating the same sorted arrangement on the same images reverses its order.
 Putting the one selected image on the system clipboard as a PNG at its natural size, for pasting into other apps. Not an image action: it changes nothing on the canvas.
 _Avoid_: copy (alone), which in Canvas means copying cards
 
+**Copy as one image**:
+Putting the selection on the system clipboard as one PNG that looks like the canvas: selected images and cards, and selected groups with everything fully inside them, each drawn in the theme's canvas styles with its frame and name. A setting limits it to the images alone. Its resolution matches the sharpest image, capped by a size setting.
+_Avoid_: screenshot, export, which suggest capturing the screen or saving a file
+
 ## Asset folders
 
 **Images folder** / **Notes folder**:

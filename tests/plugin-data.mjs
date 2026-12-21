@@ -93,3 +93,22 @@ test('forgetting a canvas or a folder drops everything remembered for it', async
   assert.deepEqual(Object.keys(storage.value.imageOrder), ['Keep.canvas']);
   assert.deepEqual(storage.value.canvases, {});
 });
+
+test('the Copy as one image size loads clamped to whole pixels and saves only valid values', async () => {
+  assert.equal((await pluginData({})).data.copyLimit, 4096);
+  assert.equal((await pluginData({ copyLimit: 99999.4 })).data.copyLimit, 16384);
+  assert.equal((await pluginData({ copyLimit: 'big' })).data.copyLimit, 4096);
+  const { data, storage } = await pluginData({});
+  for (const value of [255, 16385, 1000.5, NaN]) assert.throws(() => data.setCopyLimit(value), /whole number of pixels from 256 to 16384/);
+  await data.setCopyLimit(8192);
+  assert.equal(storage.value.copyLimit, 8192);
+});
+
+test('copying cards and groups is on by default, and the choice is saved', async () => {
+  assert.equal((await pluginData({})).data.copyCards, true);
+  assert.equal((await pluginData({ copyCards: 'no' })).data.copyCards, true);
+  const { data, storage } = await pluginData({ copyCards: false });
+  assert.equal(data.copyCards, false);
+  await data.setCopyCards(true);
+  assert.equal(storage.value.copyCards, true);
+});

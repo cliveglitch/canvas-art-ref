@@ -8,12 +8,23 @@ export interface DataStorage { load(): Promise<unknown>; save(data: unknown): Pr
 // The data.json shape. Per-canvas entries are keyed by canvas path.
 interface State extends Folders {
   gap: number;
+  /** Longest side of a copied composite, in pixels. */
+  copyLimit: number;
+  /** Whether Copy as one image draws cards and groups, not only images. */
+  copyCards: boolean;
+  /** Whether drawn image cards keep their file names above them. */
+  copyNames: boolean;
+  /** Transparent space around a copied composite, in canvas pixels. */
+  copyMargin: number;
   normalizeSource: SizeSource;
   imageOrder: Record<string, string[]>;
   canvases: Record<string, Partial<Folders>>;
 }
-const initial = (): State => ({ images: '', notes: '', gap: 24, normalizeSource: 'average', imageOrder: {}, canvases: {} });
-export const gapLimits ={ min: 0, max: 200 } as const;
+const initial = (): State => ({ images: '', notes: '', gap: 24, copyLimit: 4096, copyCards: true, copyNames: true, copyMargin: 16, normalizeSource: 'average', imageOrder: {}, canvases: {} });
+export const gapLimits = { min: 0, max: 200 } as const;
+// Chromium cannot export a drawing larger than 16384 pixels square.
+export const copyLimits = { min: 256, max: 16384 } as const;
+export const copyMargins = { min: 0, max: 200 } as const;
 
 /** Empty means inherit; '/' explicitly selects the vault root. Throws for paths outside the vault or in hidden folders. */
 export function folderSetting(input: string): string {
@@ -28,6 +39,18 @@ export function folderSetting(input: string): string {
 /** Image spacing in canvas pixels. Throws outside the allowed range. */
 export function gapSetting(value: number): number {
   if (!Number.isFinite(value) || value < gapLimits.min || value > gapLimits.max) throw new Error(`Enter spacing from ${gapLimits.min} to ${gapLimits.max}.`);
+  return value;
+}
+
+/** The margin around a copied composite, in canvas pixels. Throws outside the allowed range. */
+export function copyMarginSetting(value: number): number {
+  if (!Number.isFinite(value) || value < copyMargins.min || value > copyMargins.max) throw new Error(`Enter a margin from ${copyMargins.min} to ${copyMargins.max}.`);
+  return value;
+}
+
+/** The longest side of a copied composite, in whole pixels. Throws outside the allowed range. */
+export function copyLimitSetting(value: number): number {
+  if (!Number.isInteger(value) || value < copyLimits.min || value > copyLimits.max) throw new Error(`Enter a whole number of pixels from ${copyLimits.min} to ${copyLimits.max}.`);
   return value;
 }
 
@@ -64,6 +87,10 @@ export class PluginData extends Component {
       }
       Object.assign(result, validFolders(value));
       if (typeof value.gap === 'number' && Number.isFinite(value.gap)) result.gap = Math.max(gapLimits.min, Math.min(gapLimits.max, value.gap));
+      if (typeof value.copyLimit === 'number' && Number.isFinite(value.copyLimit)) result.copyLimit = Math.round(Math.max(copyLimits.min, Math.min(copyLimits.max, value.copyLimit)));
+      if (typeof value.copyCards === 'boolean') result.copyCards = value.copyCards;
+      if (typeof value.copyNames === 'boolean') result.copyNames = value.copyNames;
+      if (typeof value.copyMargin === 'number' && Number.isFinite(value.copyMargin)) result.copyMargin = Math.max(copyMargins.min, Math.min(copyMargins.max, value.copyMargin));
       if (value.canvases && typeof value.canvases === 'object') {
         for (const [path, entry] of Object.entries(value.canvases)) {
           if (path.endsWith('.canvas') && entry && typeof entry === 'object') result.canvases[path] = validFolders(entry as Record<string, unknown>);
@@ -76,6 +103,10 @@ export class PluginData extends Component {
 
   get defaults(): Folders { return { images: this.state.images, notes: this.state.notes }; }
   get gap(): number { return this.state.gap; }
+  get copyLimit(): number { return this.state.copyLimit; }
+  get copyCards(): boolean { return this.state.copyCards; }
+  get copyNames(): boolean { return this.state.copyNames; }
+  get copyMargin(): number { return this.state.copyMargin; }
   get sizeSource(): SizeSource { return this.state.normalizeSource; }
   /** The folders new files for a canvas use: its canvas folders, each inheriting the default when blank. */
   folders(canvasPath: string): Folders {
@@ -86,8 +117,9 @@ export class PluginData extends Component {
   canvasFolders(canvasPath: string): Partial<Folders> { return { ...this.state.canvases[canvasPath] }; }
   additions(canvasPath: string): readonly string[] { return this.state.imageOrder[canvasPath] ?? []; }
 
-  setDefaults(folders: Folders, gap: number): Promise<void> {
-    const valid = { images: folderSetting(folders.images), notes: folderSetting(folders.notes), gap: gapSetting(gap) };
+  /** Validate every value first, then save them together, so a rejected value changes nothing. */
+  setDefaults(folders: Folders, gap: number, copyLimit = this.state.copyLimit, copyMargin = this.state.copyMargin): Promise<void> {
+    const valid = { images: folderSetting(folders.images), notes: folderSetting(folders.notes), gap: gapSetting(gap), copyLimit: copyLimitSetting(copyLimit), copyMargin: copyMarginSetting(copyMargin) };
     Object.assign(this.state, valid);
     return this.save();
   }
@@ -96,6 +128,22 @@ export class PluginData extends Component {
     const valid = { images: folderSetting(folders.images ?? ''), notes: folderSetting(folders.notes ?? '') };
     if (valid.images || valid.notes) this.state.canvases[canvasPath] = valid;
     else delete this.state.canvases[canvasPath];
+    return this.save();
+  }
+  setCopyLimit(value: number): Promise<void> {
+    this.state.copyLimit = copyLimitSetting(value);
+    return this.save();
+  }
+  setCopyCards(value: boolean): Promise<void> {
+    this.state.copyCards = value;
+    return this.save();
+  }
+  setCopyNames(value: boolean): Promise<void> {
+    this.state.copyNames = value;
+    return this.save();
+  }
+  setCopyMargin(value: number): Promise<void> {
+    this.state.copyMargin = copyMarginSetting(value);
     return this.save();
   }
   setSizeSource(source: SizeSource): Promise<void> {
