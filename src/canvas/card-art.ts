@@ -38,6 +38,8 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
   const board = stage.createDiv({ cls: 'canvas' });
   board.setCssStyles({ position: 'absolute', left: '0', top: '0', transform: 'none' });
   const built = new Map<string, Built>();
+  const extents = new Map<string, Rect>(), media = new Map<string, Rect>();
+  let at: DOMRect;
   try {
     // Each card's element is created before its first wait, so cards keep their order while notes load together.
     // Every build settles before cleanup, so none is left rendering into a removed stage.
@@ -50,15 +52,17 @@ export async function cardArt(app: App, doc: Document, nodes: NodeData[], source
     // Laying the stage out first starts loading the fonts it uses, so the wait covers them.
     board.getBoundingClientRect();
     await doc.fonts?.ready;
+    // The stage does not move, so one reading of its position serves every measurement and paint.
+    const stageAt = at = board.getBoundingClientRect();
+    const toCanvas = (rect: DOMRect): Rect => ({ x: rect.left - stageAt.left + origin.x, y: rect.top - stageAt.top + origin.y, width: rect.width, height: rect.height });
+    for (const node of nodes) {
+      const { element, labels, media: box } = built.get(node.id)!;
+      if (box) media.set(node.id, toCanvas(box.getBoundingClientRect()));
+      // A card a theme hides entirely has no boxes; it still takes up its place on the canvas.
+      const parts = [element, ...labels].filter(part => part.getClientRects().length).map(part => toCanvas(part.getBoundingClientRect()));
+      extents.set(node.id, parts.length ? bounds(parts) : node);
+    }
   } catch (error) { component.unload(); stage.remove(); throw error; }
-  // The stage does not move, so one reading of its position serves every measurement and paint.
-  const at = board.getBoundingClientRect();
-  const toCanvas = (rect: DOMRect): Rect => ({ x: rect.left - at.left + origin.x, y: rect.top - at.top + origin.y, width: rect.width, height: rect.height });
-  const extents = new Map<string, Rect>(), media = new Map<string, Rect>();
-  for (const [id, { element, labels, media: box }] of built) {
-    if (box) media.set(id, toCanvas(box.getBoundingClientRect()));
-    extents.set(id, bounds([element, ...labels].filter(part => part.getClientRects().length).map(part => toCanvas(part.getBoundingClientRect()))));
-  }
   return {
     extents, media,
     paint(context, id) {
@@ -143,7 +147,20 @@ function section(app: App, file: TFile, text: string, subpath: unknown): string 
   return properties ? text.slice(properties.end.offset).replace(/^\r?\n/, '') : text;
 }
 
-const intersects = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const intersects = (a: DOMRect, b: DOMRect): boolean => a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** A rounded rectangle path, also where canvas lacks roundRect, as on iOS 15. Radii run clockwise from the top left. */
+function roundRect(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radii: number[]): void {
+  if (typeof context.roundRect === 'function') { context.roundRect(x, y, width, height, radii); return; }
+  const limit = Math.min(width, height) / 2;
+  const [tl = 0, tr = 0, br = 0, bl = 0] = radii.map(radius => Math.min(Math.max(0, radius), limit));
+  context.moveTo(x + tl, y);
+  context.arcTo(x + width, y, x + width, y + height, tr);
+  context.arcTo(x + width, y + height, x, y + height, br);
+  context.arcTo(x, y + height, x, y, bl);
+  context.arcTo(x, y, x + width, y, tl);
+  context.closePath();
+}
 const overlap = (a: DOMRect, b: DOMRect): DOMRect => {
   const left = Math.max(a.left, b.left), top = Math.max(a.top, b.top);
   return new DOMRect(left, top, Math.max(0, Math.min(a.right, b.right) - left), Math.max(0, Math.min(a.bottom, b.bottom) - top));
@@ -171,7 +188,8 @@ class Painter {
     const outer = element.getBoundingClientRect();
     const visible = !clip || intersects(outer, clip);
     // In-flow content lies within its element, so an element outside the visible area has nothing to show.
-    if (!visible && style.position === 'static') return;
+    // So does a container that clips its content to itself.
+    if (!visible && (style.position === 'static' || style.overflow !== 'visible')) return;
     const lines = style.textDecorationLine, color = style.textDecorationColor || style.color;
     const own: Decorations = {
       underline: lines.includes('underline') ? color : decorations.underline,
@@ -186,10 +204,11 @@ class Painter {
       context.restore();
     }
     let inner = clip;
-    context.save();
-    if (style.overflow !== 'visible') {
+    const clipping = style.overflow !== 'visible';
+    if (clipping) {
+      context.save();
       context.beginPath();
-      context.roundRect(outer.left, outer.top, outer.width, outer.height, corners(style, outer));
+      roundRect(context, outer.left, outer.top, outer.width, outer.height, corners(style, outer));
       context.clip();
       inner = clip ? overlap(clip, outer) : outer;
     }
@@ -199,7 +218,7 @@ class Painter {
       else if (child.nodeType === Node.ELEMENT_NODE) this.element(child as Element, alpha, inner, own);
     }
     this.pseudo(element, '::after', alpha, inner);
-    context.restore();
+    if (clipping) context.restore();
   }
 
   private box(box: DOMRect, style: CSSStyleDeclaration): void {
@@ -209,7 +228,7 @@ class Painter {
     const rounded = (): number[] => round ??= corners(style, box);
     if (visibleColor(style.backgroundColor)) {
       context.fillStyle = style.backgroundColor;
-      context.beginPath(); context.roundRect(box.left, box.top, box.width, box.height, rounded()); context.fill();
+      context.beginPath(); roundRect(context, box.left, box.top, box.width, box.height, rounded()); context.fill();
     }
     const side = (width: string, kind: string, color: string): { width: number; color: string } => ({ width: kind === 'none' || kind === 'hidden' ? 0 : px(width), color });
     const top = side(style.borderTopWidth, style.borderTopStyle, style.borderTopColor);
@@ -244,7 +263,7 @@ class Painter {
     context.strokeStyle = color;
     context.lineWidth = width;
     context.beginPath();
-    context.roundRect(box.left + width / 2, box.top + width / 2, box.width - width, box.height - width, round.map(radius => Math.max(0, radius - width / 2)));
+    roundRect(context, box.left + width / 2, box.top + width / 2, box.width - width, box.height - width, round.map(radius => Math.max(0, radius - width / 2)));
     context.stroke();
   }
 

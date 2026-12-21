@@ -88,7 +88,7 @@ export class CopyImage {
       const count = images.length + cards.length + groups.length;
       // Decoding large images can take seconds, so a copy that is still going after a moment says so.
       let progress: Notice | undefined;
-      const timer = window.setTimeout(() => { progress = new Notice(`Copying ${count} ${count === 1 ? 'card' : 'cards'}…`, 0); }, 300);
+      const timer = window.setTimeout(() => { if (this.enabled) progress = new Notice(`Copying ${count} ${count === 1 ? 'card' : 'cards'}…`, 0); }, 300);
       const rendered = this.render(target);
       try {
         const { composite } = await this.deliver(rendered.then(result => result.png), rendered);
@@ -133,7 +133,9 @@ export class CopyImage {
       const done = await copy();
       if (this.enabled) new Notice(done);
     } catch (error) {
-      if (this.enabled) new Notice(error instanceof Error ? error.message : 'Could not copy the image.');
+      // Errors from a popout window are not this window's Error, so read the message directly.
+      const message = (error as { message?: unknown } | null)?.message;
+      if (this.enabled) new Notice(typeof message === 'string' && message ? message : 'Could not copy the image.');
     } finally { this.busy = false; }
   }
 }

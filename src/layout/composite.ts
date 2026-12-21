@@ -22,9 +22,9 @@ export interface CompositeContents {
 const cardScale = 2;
 /**
  * The most pixels a composite may have. 128 megapixels is half a gigabyte; a square at the largest size setting would need a full gigabyte.
- * Mobile browsers refuse drawings above 64 megapixels, as iOS does.
+ * iOS 17 refuses drawings above 16.7 megapixels, 4096 × 4096, so mobile keeps to that.
  */
-export const pixelBudget = { desktop: 1 << 27, mobile: 1 << 26 } as const;
+export const pixelBudget = { desktop: 1 << 27, mobile: 1 << 24 } as const;
 
 export function compositeContents(nodes: NodeData[], selected: ReadonlySet<string>, drawCards: boolean): CompositeContents {
   const selectedGroups = nodes.filter(node => node.type === 'group' && selected.has(node.id));

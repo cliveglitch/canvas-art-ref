@@ -43,7 +43,8 @@ export function liveOutput(app: App): ImageOutput {
         await write([new win.ClipboardItem({ 'image/png': Platform.isSafari ? png : await png })]);
       } catch (error) {
         // The browser only writes from the focused window.
-        if (error instanceof Error && error.name === 'NotAllowedError') throw new Error('Keep Obsidian in front until copying finishes, then try again.');
+        // Errors from a popout window are not this window's Error, so check the name alone.
+        if ((error as { name?: unknown } | null)?.name === 'NotAllowedError') throw new Error('Keep Obsidian in front until copying finishes, then try again.');
         throw error;
       }
     },
@@ -64,6 +65,7 @@ export function liveOutput(app: App): ImageOutput {
     async draw(composite, cards) {
       const { scale, origin } = composite;
       const canvas = drawing(composite.width, composite.height);
+      let next: Promise<Blob> | undefined;
       try {
         const { context } = canvas;
         context.setTransform(scale, 0, 0, scale, -origin.x * scale, -origin.y * scale);
@@ -75,21 +77,26 @@ export function liveOutput(app: App): ImageOutput {
           pending?.catch(() => {});
           return pending;
         };
-        let next = bytes(0), index = 0;
+        let index = 0;
+        next = bytes(0);
         for (const layer of composite.layers) {
           if (layer.kind === 'card') { cards?.paint(context, layer.id); continue; }
           if (layer.framed) cards?.paint(context, layer.id);
           const blob = await next!;
           next = bytes(++index);
           // Shrunk at decode when drawn smaller than its natural size, so large photos never decode in full; never enlarged there.
-          const drawn = { width: layer.width * scale, height: layer.height * scale };
+          const drawn = { width: Math.max(1, Math.round(layer.width * scale)), height: Math.max(1, Math.round(layer.height * scale)) };
           const shrink = drawn.width < layer.natural.width && drawn.height < layer.natural.height ? drawn : undefined;
           const source = await decode(blob, layer.file, shrink);
           try { context.drawImage(source.image, layer.x, layer.y, layer.width, layer.height); }
           finally { source.release(); }
         }
         return await canvas.export();
-      } finally { canvas.release(); }
+      } finally {
+        canvas.release();
+        // A failed copy still waits for the file it was reading ahead, so the next copy does not overlap it.
+        await next?.catch(() => {});
+      }
     },
   };
 }
