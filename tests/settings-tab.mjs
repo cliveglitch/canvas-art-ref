@@ -61,3 +61,13 @@ test('the copy settings save on their own and reject sizes out of range', async 
   await assert.rejects(tab.setControlValue('copyLimit', 100));
   assert.equal(data.copyLimit, 8192);
 });
+
+test('the legacy Save defaults button writes every setting at once, or none when one is invalid', async () => {
+  const { data, storage } = await fixture();
+  const saves = storage.saves;
+  await data.setDefaults({ images: 'Art', notes: '' }, 40, 8192);
+  assert.equal(storage.saves, saves + 1);
+  assert.deepEqual([storage.value.gap, storage.value.copyLimit], [40, 8192]);
+  assert.throws(() => data.setDefaults({ images: 'Art', notes: '' }, 50, 100), /whole number of pixels/);
+  assert.deepEqual([data.gap, data.copyLimit], [40, 8192]);
+});

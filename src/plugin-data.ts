@@ -102,8 +102,9 @@ export class PluginData extends Component {
   canvasFolders(canvasPath: string): Partial<Folders> { return { ...this.state.canvases[canvasPath] }; }
   additions(canvasPath: string): readonly string[] { return this.state.imageOrder[canvasPath] ?? []; }
 
-  setDefaults(folders: Folders, gap: number): Promise<void> {
-    const valid = { images: folderSetting(folders.images), notes: folderSetting(folders.notes), gap: gapSetting(gap) };
+  /** Validate every value first, then save them together, so a rejected value changes nothing. */
+  setDefaults(folders: Folders, gap: number, copyLimit = this.state.copyLimit): Promise<void> {
+    const valid = { images: folderSetting(folders.images), notes: folderSetting(folders.notes), gap: gapSetting(gap), copyLimit: copyLimitSetting(copyLimit) };
     Object.assign(this.state, valid);
     return this.save();
   }

@@ -269,12 +269,16 @@ class Painter {
     context.stroke();
   }
 
-  /** A positioned pseudo-element with a plain fill, such as a list bullet. Masked shapes, such as checkbox ticks, are left out. */
+  /**
+   * A positioned pseudo-element with a plain fill, such as a list bullet. Masked shapes cannot be read back, so they are
+   * left out, except a checked checkbox's tick, which is drawn as a plain tick in the mask's color.
+   */
   private pseudo(element: Element, which: '::before' | '::after', opacity: number, clip?: DOMRect): void {
     const style = this.win.getComputedStyle(element, which);
     if (style.content === 'none' || style.display === 'none' || style.visibility === 'hidden' || style.position !== 'absolute' || !visibleColor(style.backgroundColor)) return;
     const masked = (value: string): boolean => !!value && value !== 'none';
-    if (masked(style.maskImage) || masked(style.getPropertyValue('-webkit-mask-image'))) return;
+    const tick = masked(style.maskImage) || masked(style.getPropertyValue('-webkit-mask-image'));
+    if (tick && !(element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'checkbox' && (element as HTMLInputElement).checked)) return;
     const width = px(style.width), height = px(style.height), alpha = opacity * (Number.parseFloat(style.opacity) || 0);
     if (!width || !height || alpha <= 0) return;
     // An absolute pseudo-element is placed in its nearest positioned ancestor, starting with its own element.
@@ -283,10 +287,20 @@ class Painter {
     const at = (holder ?? element).getBoundingClientRect();
     const box = new DOMRect(at.left + px(style.left) + px(style.marginLeft), at.top + px(style.top) + px(style.marginTop), width, height);
     if (clip && !intersects(box, clip)) return;
-    this.context.save();
-    this.context.globalAlpha = alpha;
-    this.box(box, style);
-    this.context.restore();
+    const { context } = this;
+    context.save();
+    context.globalAlpha = alpha;
+    if (tick) {
+      context.strokeStyle = style.backgroundColor;
+      context.lineWidth = Math.max(1.5, width * 0.14);
+      context.lineCap = context.lineJoin = 'round';
+      context.beginPath();
+      context.moveTo(box.left + width * 0.22, box.top + height * 0.52);
+      context.lineTo(box.left + width * 0.42, box.top + height * 0.72);
+      context.lineTo(box.left + width * 0.78, box.top + height * 0.3);
+      context.stroke();
+    } else this.box(box, style);
+    context.restore();
   }
 
   /** The number of an ordered list item, which the browser draws as a marker that cannot be measured. */

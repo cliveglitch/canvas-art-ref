@@ -83,8 +83,7 @@ export class CanvasArtRefSettingsTab extends PluginSettingTab {
       button.setDisabled(true);
       try {
         const spacing = gapSetting(Number(gap)), size = copyLimitSetting(Number(limit));
-        await this.data.setDefaults(await validate(this.app, values), spacing);
-        await this.data.setCopyLimit(size); new Notice('Settings saved.');
+        await this.data.setDefaults(await validate(this.app, values), spacing, size); new Notice('Settings saved.');
       } catch (error) { new Notice(error instanceof Error ? error.message : 'Could not save settings.'); }
       button.setDisabled(false);
     }));

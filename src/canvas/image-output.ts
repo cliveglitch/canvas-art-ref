@@ -54,7 +54,7 @@ export function liveOutput(app: App): ImageOutput {
       if (blob.type === 'image/png') return blob;
       const source = await decode(blob, image.path);
       try {
-        const canvas = drawing(source.width, source.height);
+        const canvas = drawing(activeWindow, source.width, source.height);
         try {
           canvas.context.drawImage(source.image, 0, 0);
           return await canvas.export();
@@ -64,7 +64,8 @@ export function liveOutput(app: App): ImageOutput {
     cards: (nodes, source) => cardArt(app, activeDocument, nodes, source),
     async draw(composite, cards) {
       const { scale, origin } = composite;
-      const canvas = drawing(composite.width, composite.height);
+      // In the window the cards were laid out in, so the canvas finds the same loaded fonts.
+      const canvas = drawing(activeWindow, composite.width, composite.height);
       let next: Promise<Blob> | undefined;
       try {
         const { context } = canvas;
@@ -134,8 +135,10 @@ async function decode(blob: Blob, path: string, size?: { width: number; height: 
 }
 
 /** A transparent drawing surface that exports as PNG, and frees its pixels on release rather than at garbage collection. */
-function drawing(width: number, height: number): { context: CanvasRenderingContext2D; export(): Promise<Blob>; release(): void } {
-  const canvas = createEl('canvas');
+function drawing(win: Window, width: number, height: number): { context: CanvasRenderingContext2D; export(): Promise<Blob>; release(): void } {
+  // Obsidian gives every window its own createEl; the typings only declare the main window's.
+  const make = (win as Window & { createEl?: typeof createEl }).createEl ?? createEl;
+  const canvas = make('canvas');
   canvas.width = width;
   canvas.height = height;
   const failed = (): Error => new Error('Could not create a ' + width + ' × ' + height + ' image.');
