@@ -5,7 +5,7 @@ import { keeps, seeded, viewportShape } from './search';
 /** Images joined in pairs, side by side or stacked, until one block remains. Sizing it leaves nothing but the spacing between images. */
 type Tree = number | { stacked: boolean; first: Tree; second: Tree };
 
-/** Roughly how many images a search may size, over all its tries: about half a second. */
+/** Roughly how many images a search may size, over all its tries: under half a second for each shape tried. */
 const searchWork = 8e6;
 /** What a try costs besides sizing images, in the same unit. */
 const tryWork = 12;

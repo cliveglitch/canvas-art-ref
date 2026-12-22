@@ -18,7 +18,7 @@ Create an Obsidian group or make a selection with your cursor and right click it
 
 ![Normalize images → Height, then Arrange images → By name](docs/images/normalize.gif)
 
-- **Optimal** packs images into the smallest box it can find without changing their sizes, close to the shape of the current view and around any other cards.
+- **Optimal** packs images into the smallest box it can find without changing how large they appear, trimming blank space in their cards, close to the shape of the current view and around any other cards.
 - **By name**, **By path**, **By order**, **By addition** and **Randomly** lay images out in rows, as long as suits the shape of the current view. Repeat a sort to reverse it.
 - **By order** follows selection order: selected cards first, then each group's images top to bottom, left to right. **By addition** follows the order the plugin first saw each card.
 - **Normalize** matches the **From first** image or the **Average**, chosen at the top of the submenu. **Size** matches the longest side; **Scale** matches size relative to each image's resolution.
