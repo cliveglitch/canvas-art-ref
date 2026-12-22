@@ -59,6 +59,9 @@ export const overlaps = (a: Rect, b: Rect, gap: number): boolean =>
 export function slide(rect: Rect, obstacles: Rect[], gap: number, axis: 'x' | 'y'): Rect {
   const result = { ...rect }, side = axis === 'x' ? 'width' : 'height';
   // One pass is enough: an obstacle already passed can't be reached again by moving further.
-  for (const obstacle of obstacles) if (overlaps(result, obstacle, gap)) result[axis] = obstacle[axis] + obstacle[side] + gap;
+  for (const obstacle of obstacles) {
+    if (obstacle[axis] >= result[axis] + result[side] + gap) break;
+    if (overlaps(result, obstacle, gap)) result[axis] = obstacle[axis] + obstacle[side] + gap;
+  }
   return result;
 }
