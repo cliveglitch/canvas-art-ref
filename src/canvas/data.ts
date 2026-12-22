@@ -50,3 +50,15 @@ export function bounds(rects: Rect[]): Rect {
   }
   return { x, y, width: right - x, height: bottom - y };
 }
+
+/** Whether two rectangles are closer than `gap`; a negative gap allows that much real overlap. */
+export const overlaps = (a: Rect, b: Rect, gap: number): boolean =>
+  a.x < b.x + b.width + gap && a.x + a.width + gap > b.x && a.y < b.y + b.height + gap && a.y + a.height + gap > b.y;
+
+/** Move a rectangle right (`x`) or down (`y`) until it is clear of every obstacle. Obstacles must be sorted along that axis. */
+export function slide(rect: Rect, obstacles: Rect[], gap: number, axis: 'x' | 'y'): Rect {
+  const result = { ...rect }, side = axis === 'x' ? 'width' : 'height';
+  // One pass is enough: an obstacle already passed can't be reached again by moving further.
+  for (const obstacle of obstacles) if (overlaps(result, obstacle, gap)) result[axis] = obstacle[axis] + obstacle[side] + gap;
+  return result;
+}

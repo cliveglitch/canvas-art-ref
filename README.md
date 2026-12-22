@@ -22,7 +22,7 @@ Create an Obsidian group or make a selection with your cursor and right click it
 - **By name**, **By path**, **By order**, **By addition** and **Randomly** lay images out in rows, as long as suits the shape of the current view. Repeat a sort to reverse it.
 - **By order** follows selection order: selected cards first, then each group's images top to bottom, left to right. **By addition** follows the order the plugin first saw each card.
 - **Normalize** matches the **From first** image or the **Average**, chosen at the top of the submenu. **Size** matches the longest side; **Scale** matches size relative to each image's resolution.
-- **Compact images** does it all at once: it arranges and resizes images into a solid block with no holes, only the spacing set in settings, and fits the group around it. Images are never cropped, and sizes change as little as possible, so images you made bigger stay bigger. Resize the important ones first.
+- **Compact images** does it all at once: it arranges and resizes images into a solid block with no holes, only the spacing set in settings, and fits the group around it. Images are never cropped, and keep their sizes relative to each other as far as a solid block allows, so make the important ones bigger first.
 - **Stack** piles images on their shared center. **Distribute** lines them up with the spacing set in settings.
 
 ![Optimize group shrinks a loose group to fit its images](docs/images/optimize-group.gif)

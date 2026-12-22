@@ -99,6 +99,47 @@ test('Compact images leaves a solid block alone, avoids other cards and refits t
   for (const [id, rect] of plan([...input, context], { kind: 'compact' }, { gap: 20 }).changes) if (id !== 'g') assert.equal(overlaps(rect, context, 20 - 1e-6), false);
 });
 
+/** How much Compact images scales each image, smallest first. */
+const scales = (input, options) => {
+  const { changes } = plan(input, { kind: 'compact' }, options);
+  return input.map(({ id, width }) => changes.get(id).width / width).sort((a, b) => a - b);
+};
+
+test('Compact images keeps sizes and total area even with wide spacing', () => {
+  const banner = [image('banner', 0, 0, 500, 100), ...Array.from({ length: 20 }, (_, index) => image('small' + index, index * 50, 200, 40, 40))];
+  for (const [input, gap] of [[randomImages(60), 200], [randomImages(2), 200], [banner, 100], [[image('a'), image('b', 900, 0, 101)], 200]]) {
+    const { changes } = plan(input, { kind: 'compact' }, { gap, aspect: .4 }), total = rects => rects.reduce((sum, rect) => sum + rect.width * rect.height, 0);
+    assert.ok(Math.abs(total([...changes.values()]) / total(input) - 1) < 1e-6);
+    const [least] = scales(input, { gap, aspect: .4 }), most = scales(input, { gap, aspect: .4 }).at(-1);
+    assert.ok(least > .4 && most < 2.5, `${input.length} images scaled from ${least} to ${most}`);
+  }
+});
+
+test('Compact images keeps the clearly bigger of two images bigger', () => {
+  const { changes } = plan([image('big', 0, 0, 120, 230), image('small', 900, 0, 100, 110)], { kind: 'compact' }, { aspect: 1.8 });
+  const area = id => changes.get(id).width * changes.get(id).height;
+  assert.ok(area('big') > area('small'));
+});
+
+test('Compact images closes the hole left by a deleted image', () => {
+  const placed = plan(randomImages(60), { kind: 'compact' }, { gap: 24 }).changes;
+  const applied = [...placed].map(([id, rect]) => image(id, Math.round(rect.x), Math.round(rect.y), Math.round(rect.width), Math.round(rect.height)));
+  const box = api.bounds(applied);
+  // An image away from every edge leaves the bounds as they were.
+  const inner = applied.find(rect => rect.x > box.x && rect.y > box.y && rect.x + rect.width < box.x + box.width && rect.y + rect.height < box.y + box.height);
+  const left = applied.filter(rect => rect !== inner);
+  assert.ok(filled(left, 24) < .995);
+  close(filled([...plan(left, { kind: 'compact' }, { gap: 24 }).changes.values()], 24), 1);
+});
+
+test('Compact images stays put when its current shape fits between other cards', () => {
+  const column = Array.from({ length: 12 }, (_, index) => image(String(index), index % 2 * 420, Math.floor(index / 2) * 520, 300 + index % 3 * 40, 400));
+  const box = api.bounds(column);
+  const { changes } = plan([...column, note('right', box.x + box.width + 40, 0, 500, 4000)], { kind: 'compact' }, { gap: 20, aspect: 1.8 });
+  const after = api.bounds([...changes.values()]);
+  close(after.x, box.x); close(after.y, box.y);
+});
+
 test('Compact images copes with one image, and with spacing wider than the images', () => {
   assert.deepEqual(plan([image('a', 5, 6)], { kind: 'compact' }, { gap: 20 }).changes.get('a'), { x: 5, y: 6, width: 100, height: 100 });
   const tiny = randomImages(25).map(item => ({ ...item, width: item.width / 20, height: item.height / 20 }));
@@ -120,6 +161,15 @@ test('packing, compacting and sorting a very large selection stay fast and never
       assert.equal(overlaps(rects[a], obstacle, 24 - 1e-6), false);
       for (let b = a + 1; b < rects.length; b++) if (overlaps(rects[a], rects[b], 24 - 1e-6)) assert.fail(`images ${a} and ${b} overlap`);
     }
+  }
+});
+
+test('packing among many other cards, and compacting a few images, stay fast', () => {
+  const cards = Array.from({ length: 2000 }, (_, index) => note('note' + index, index % 40 * 150, 500 + Math.floor(index / 40) * 150));
+  for (const [input, kind] of [[[...randomImages(40), ...cards], 'pack'], [randomImages(2), 'compact']]) {
+    const started = performance.now();
+    plan(input, { kind });
+    assert.ok(performance.now() - started < 4000, kind + ' took too long');
   }
 });
 
