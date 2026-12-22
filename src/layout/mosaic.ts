@@ -7,12 +7,14 @@ type Tree = number | { stacked: boolean; first: Tree; second: Tree };
 
 /** Roughly how many images a search may size, over all its tries: about half a second. */
 const searchWork = 8e6;
+/** What a try costs besides sizing images, in the same unit. */
+const tryWork = 12;
 /** Larger selections are divided into parts of at most this many images, each arranged on its own. */
 const partSize = 60;
 /** How much a block's shape counts next to keeping images' relative sizes. A part that misses its shape is squeezed when joined to the others. */
 const shapeWeight = .04, partShapeWeight = 1;
-/** Canvas rounding and trimming cards to their images leaves slivers thinner than this many pixels between images. */
-const sliver = 8;
+/** Canvas's rounding to whole pixels leaves slivers thinner than this between images. */
+const sliver = 3;
 
 /**
  * Arrange and resize images into one solid block without holes, near the viewport's shape. Images keep their proportions and,
@@ -23,7 +25,8 @@ export function mosaic(images: NodeData[], gap: number, obstacles: Rect[] = [], 
   const box = bounds(images);
   const across = [...obstacles].sort((a, b) => a.x - b.x), down = [...obstacles].sort((a, b) => a.y - b.y);
   let best: { moved: number; x: number; y: number; rects: Rect[] } | undefined;
-  for (const shape of [viewportShape(aspect), viewportShape(box.width / box.height)]) {
+  const wanted = viewportShape(aspect), current = viewportShape(box.width / box.height);
+  for (const shape of Math.abs(Math.log(current / wanted)) < .1 ? [wanted] : [wanted, current]) {
     const rects = arrange(sorted, gap, shape), block = { ...bounds(rects), x: box.x, y: box.y };
     for (const at of [slide(block, across, gap, 'x'), slide(block, down, gap, 'y')]) {
       const moved = at.x - box.x + at.y - box.y;
@@ -36,25 +39,34 @@ export function mosaic(images: NodeData[], gap: number, obstacles: Rect[] = [], 
   return new Map(sorted.map((image, index) => [image.id, { ...rects[index]!, x: x + rects[index]!.x, y: y + rects[index]!.y }]));
 }
 
-/** Whether images already form a block with only the spacing between them, give or take Canvas's rounding to whole pixels. */
-export function solid(images: NodeData[], gap: number, obstacles: Rect[]): boolean {
-  const box = bounds(images), covered = images.reduce((sum, image) => sum + (image.width + gap) * (image.height + gap), 0);
+/**
+ * Whether cards already form a block with only the spacing between them, give or take rounding. `images` are the same cards trimmed
+ * to their images. A block nothing like the viewport's shape doesn't count, such as a single long row.
+ */
+export function solid(cards: NodeData[], images: NodeData[], gap: number, obstacles: Rect[], aspect = 1): boolean {
+  const box = bounds(cards), covered = cards.reduce((sum, card) => sum + (card.width + gap) * (card.height + gap), 0);
+  if (cards.length > 1 && Math.abs(Math.log(box.width / box.height / viewportShape(aspect))) > Math.log(3)) return false;
+  // Rounding a card's shorter side can leave more to trim from its longer one, so the smaller of the two tells.
+  if (cards.some(({ width, height }, index) => {
+    const image = images[index]!, across = width - image.width, down = height - image.height, ratio = image.width / image.height;
+    return Math.min(across, across / ratio) > 1.5 || Math.min(down, down * ratio) > 1.5;
+  })) return false;
   // Most selections are nowhere near solid, which the area alone shows.
   if (Math.abs(covered / ((box.width + gap) * (box.height + gap)) - 1) > .1) return false;
-  if (images.some((image, index) => obstacles.some(other => overlaps(image, other, Math.max(0, gap - 2)))
-    || images.some((other, second) => second > index && overlaps(image, other, gap - 2)))) return false;
+  if (cards.some((card, index) => obstacles.some(other => overlaps(card, other, Math.max(0, gap - 2)))
+    || cards.some((other, second) => second > index && overlaps(card, other, gap - 2)))) return false;
   const region = { left: box.x, top: box.y, right: box.x + box.width + gap, bottom: box.y + box.height + gap };
-  return !new Packer([{ width: sliver, height: sliver }], region, images, gap).open.length;
+  return !new Packer([{ width: sliver, height: sliver }], region, cards, gap).open.length;
 }
 
 /** Every image's bounds in a solid block near `shape`, from its top left corner. */
 function arrange(images: NodeData[], gap: number, shape: number): Rect[] {
-  const random = seeded(), tries = Math.round(searchWork / images.length);
+  const random = seeded(), tries = Math.round(searchWork / (images.length + tryWork));
   const build = (items: number[], shape: number): Tree => {
     if (items.length > partSize) return divide(items, images, gap, shape, build);
     const block = new Block(items.map(index => images[index]!), gap, shape, images.length > partSize ? partShapeWeight : shapeWeight);
     // A few images have few arrangements, so they need far fewer tries.
-    return block.search(Math.min(tries, 1e4 * items.length ** 2), random, items);
+    return block.search(Math.min(tries, 2500 * items.length ** 2), random, items);
   };
   return new Block(images, gap, shape, shapeWeight, build(images.map((_, index) => index), shape)).rects();
 }
@@ -115,23 +127,31 @@ class Block {
   /** Nodes with every pair before its members. */
   private readonly visits: Int32Array;
   private readonly wanted: Float64Array;
+  /** How much each image's size counts, adding up to 1: a big image losing its size shows more than a small one. */
+  private readonly importance: Float64Array;
   private readonly area: number;
+  /** Layouts to begin from: the given or an even division, and the best plain rows, which suit wide spacing. */
+  private readonly starts: [Tree, Tree];
 
-  /** Starts as `tree`, or an even division, unless plain rows are better, as they can be with wide spacing. */
+  /** Starts as `tree`, or an even division, or as plain rows, whichever is best. */
   constructor(images: NodeData[], private readonly gap: number, private readonly shape: number, private readonly weight: number, tree?: Tree) {
     this.count = images.length;
     this.nodes = 2 * this.count - 1;
     this.links = new Int32Array(this.nodes * fields + 1);
-    [this.slope, this.offset, this.share, this.shift] = [0, 0, 0, 0].map(() => new Float64Array(this.nodes)) as [Float64Array, Float64Array, Float64Array, Float64Array];
+    this.slope = new Float64Array(this.nodes);
+    this.offset = new Float64Array(this.nodes);
+    this.share = new Float64Array(this.nodes);
+    this.shift = new Float64Array(this.nodes);
     this.visits = new Int32Array(this.nodes);
     this.wanted = Float64Array.from(images, image => Math.log(image.height));
+    const lengths = images.map(image => Math.sqrt(image.width * image.height)), length = lengths.reduce((sum, value) => sum + value, 0);
+    this.importance = Float64Array.from(lengths, value => value / length);
     this.area = images.reduce((sum, image) => sum + image.width * image.height, 0);
     images.forEach((image, index) => { this.slope[index] = image.width / image.height; });
     const halve = (items: number[], shape: number): Tree => items.length === 1 ? items[0]! : divide(items, images, gap, shape, halve);
-    const starts = [tree ?? halve(images.map((_, index) => index), shape)];
-    for (let rows = 1; rows <= Math.min(this.count, 2 * Math.ceil(Math.sqrt(this.count))); rows++) starts.push(inRows(images, gap, rows));
-    const scores = starts.map(start => { this.load(start); return this.score(); });
-    this.load(starts[scores.indexOf(Math.min(...scores))]!);
+    const rows = Array.from({ length: Math.min(this.count, 2 * Math.ceil(Math.sqrt(this.count))) }, (_, index) => inRows(images, gap, index + 1));
+    this.starts = [tree ?? halve(images.map((_, index) => index), shape), this.best(rows)];
+    this.load(this.best(this.starts));
   }
 
   /** Every image's bounds from the block's top left corner. */
@@ -157,19 +177,28 @@ class Block {
       stacked: !!this.links[node * fields + stackedSlot],
       first: save(this.links[node * fields + firstSlot]!), second: save(this.links[node * fields + secondSlot]!),
     };
-    let best = save(this.root);
+    let best = save(this.root), lowest = this.score();
     if (this.count === 1) return best;
-    let current = this.score(), lowest = current;
-    for (let index = 0; index < tries; index++) {
-      this.journal.length = 0;
-      this.change(random);
-      if (!this.journal.length) continue;
-      const score = this.score();
-      if (!keeps(score, current, .075 / this.count * (1 - index / tries) ** 2, random)) { this.undo(); continue; }
-      current = score;
-      if (score < lowest - 1e-6) { lowest = score; best = save(this.root); }
+    // Each start leads to different layouts, such as a big image beside rows of small ones, so they share the tries.
+    for (const start of this.starts) {
+      this.load(start);
+      let current = this.score();
+      for (let index = 0; index < tries / 2; index++) {
+        this.journal.length = 0;
+        this.change(random);
+        if (!this.journal.length) continue;
+        const score = this.score();
+        if (!keeps(score, current, .075 / this.count * (1 - 2 * index / tries) ** 2, random)) { this.undo(); continue; }
+        current = score;
+        if (score < lowest - 1e-6) { lowest = score; best = save(this.root); }
+      }
     }
     return best;
+  }
+
+  private best(trees: Tree[]): Tree {
+    const scores = trees.map(tree => { this.load(tree); return this.score(); });
+    return trees[scores.indexOf(Math.min(...scores))]!;
   }
 
   private load(tree: Tree): void {
@@ -242,10 +271,10 @@ class Block {
     let squares = 0;
     for (let index = 0; index < this.count; index++) {
       const change = Math.log(this.share[index]! * height + this.shift[index]!) - this.wanted[index]!;
-      squares += change * change;
+      squares += this.importance[index]! * change * change;
     }
     const width = this.slope[this.root]! * height + this.offset[this.root]!;
-    return squares / this.count + this.weight * Math.log(width / height / this.shape) ** 2;
+    return squares + this.weight * Math.log(width / height / this.shape) ** 2;
   }
 
   /** Make one random change to the pairing, or none when the chosen nodes don't allow it. */

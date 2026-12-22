@@ -1,5 +1,6 @@
 /** The stable `.canvas` file format, and geometry on it. Nothing here depends on Obsidian's runtime. */
-export interface Rect { x: number; y: number; width: number; height: number }
+export interface Size { width: number; height: number }
+export interface Rect extends Size { x: number; y: number }
 export interface NodeData extends Rect {
   id: string;
   type: string;

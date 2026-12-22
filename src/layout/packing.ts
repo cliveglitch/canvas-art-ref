@@ -1,9 +1,9 @@
-import { bounds, slide, type NodeData, type Rect } from '../canvas/data';
+import { bounds, slide, type NodeData, type Rect, type Size } from '../canvas/data';
 import { keeps, seeded, viewportShape } from './search';
 
 const epsilon = 1e-6;
 /** How much a collage's shape counts next to its area: at 1 only the size shown in the viewport matters, at 0 only the area. */
-const shapeWeight = .25, rowsShapeWeight = .5;
+const shapeWeight = .15, rowsShapeWeight = .5;
 /** How many comparisons a search may make, whatever the number of images and other cards: a fraction of a second. */
 const searchSteps = 2.5e7;
 /** What placing an image costs besides comparisons, in the same unit. */
@@ -11,7 +11,6 @@ const placementSteps = 25;
 
 /** An empty area, by its edges. The empty areas of a layout overlap, each being as large as it can. */
 interface Space { left: number; top: number; right: number; bottom: number }
-interface Size { width: number; height: number }
 interface Attempt { order: number[]; width: number; empty: Space[]; rects: Rect[]; score: number }
 
 const holds = (outer: Space, inner: Space): boolean => outer.left <= inner.left + epsilon && outer.top <= inner.top + epsilon && outer.right >= inner.right - epsilon && outer.bottom >= inner.bottom - epsilon;
@@ -51,6 +50,7 @@ export class Packer {
     let spaces = empty;
     for (const index of order) {
       const { width, height } = this.images[index]!;
+      this.steps += spaces.length + placementSteps;
       let best: Space | undefined, lowest = Infinity;
       for (const space of spaces) {
         if (space.right - space.left < width - epsilon || space.bottom - space.top < height - epsilon) continue;
@@ -58,7 +58,6 @@ export class Packer {
         if (bottom < lowest - epsilon || (bottom <= lowest + epsilon && space.left < best!.left)) { best = space; lowest = bottom; }
       }
       if (!best) return;
-      this.steps += spaces.length + placementSteps;
       rects[index] = { x: best.left, y: best.top, width, height };
       spaces = this.fill(spaces, { left: best.left, top: best.top, right: best.left + width, bottom: best.top + height });
     }

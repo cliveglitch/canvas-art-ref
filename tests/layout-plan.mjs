@@ -131,6 +131,25 @@ test('Compact images closes the hole left by a deleted image', () => {
   close(filled([...plan(grid, { kind: 'compact' }, { gap: 10 }).changes.values()], 10), 1);
 });
 
+test('Compact images keeps a big image big among many small ones', () => {
+  const input = [image('hero', 0, 0, 460, 460), ...Array.from({ length: 54 }, (_, index) => image(String(index), index * 110, 500))];
+  const { changes } = plan(input, { kind: 'compact' }, { gap: 20, aspect: 1.8 });
+  assert.ok(changes.get('hero').width > 400, String(changes.get('hero').width));
+});
+
+test('Compact images rearranges after a spacing change, and turns a long row into a block', () => {
+  const input = randomImages(20), once = apply(input, plan(input, { kind: 'compact' }, { gap: 24 }).changes);
+  close(filled([...plan(once, { kind: 'compact' }, { gap: 20 }).changes.values()], 20), 1);
+  const row = Array.from({ length: 20 }, (_, index) => image(String(index), index * 120));
+  const box = api.bounds([...plan(row, { kind: 'compact' }, { gap: 20 }).changes.values()]);
+  assert.ok(box.width / box.height < 3);
+});
+
+test('Compact images trims cards to their images', () => {
+  const { changes } = plan([image('card', 0, 0, 400, 400)], { kind: 'compact' }, { gap: 20, natural: { card: { width: 400, height: 100 } } });
+  assert.deepEqual(changes.get('card'), { x: 0, y: 0, width: 400, height: 100 });
+});
+
 test('repeating Compact images never moves or resizes a solid block', () => {
   for (const count of [3, 4, 5, 8]) for (const gap of [0, 24]) {
     const input = randomImages(count, 11 + count), once = apply(input, plan(input, { kind: 'compact' }, { gap }).changes);

@@ -1,5 +1,4 @@
-import { bounds, contains, isImage, selectedImages, type NodeData, type Rect } from '../canvas/data';
-import type { Size } from './plan';
+import { bounds, contains, isImage, selectedImages, type NodeData, type Rect, type Size } from '../canvas/data';
 
 /** One layer of a composite, in canvas coordinates: an image fitted in its card, or a card or group drawn as on the canvas. */
 export type CompositeLayer =

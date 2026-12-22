@@ -1,5 +1,5 @@
 import { Notice, TFile, type App } from 'obsidian';
-import type { Size } from '../layout/plan';
+import type { Size } from './data';
 
 /** Reads natural image sizes from the vault, reusing each until its file changes. */
 export class ImageSizes {

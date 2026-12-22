@@ -1,4 +1,4 @@
-import { contains, type CanvasData, type NodeData, type Rect } from '../canvas/data';
+import { contains, type CanvasData, type NodeData, type Rect, type Size } from '../canvas/data';
 import { alignImages, type AlignMode } from './alignment';
 import { fitGroups } from './groups';
 import { sortImages, type OrderMode, type SortMemory } from './ordering';
@@ -15,8 +15,6 @@ export type LayoutOperation =
   | { kind: 'normalize'; mode: SizeMode }
   | { kind: 'scale'; percent: number }
   | { kind: 'optimize-groups' };
-
-export interface Size { width: number; height: number }
 
 export interface LayoutInput {
   /** The canvas as it is now. */
@@ -77,7 +75,7 @@ function arrange(input: LayoutInput, operation: Exclude<LayoutOperation, { kind:
     case 'pack': return { moved: pack(images, gap, obstacles, input.aspect), memory: input.memory };
     case 'compact': {
       // Keep a solid block exactly as it is, so repeating the action never lets sizes drift. Its groups are still fitted.
-      const moved = solid(images, gap, obstacles)
+      const moved = solid(selection, images, gap, obstacles, input.aspect)
         ? new Map(selection.map(({ id, x, y, width, height }) => [id, { x, y, width, height }]))
         : mosaic(images, gap, obstacles, input.aspect);
       return { moved, memory: input.memory };
