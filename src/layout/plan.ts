@@ -2,7 +2,7 @@ import { contains, type CanvasData, type NodeData, type Rect, type Size } from '
 import { alignImages, type AlignMode } from './alignment';
 import { fitGroups } from './groups';
 import { sortImages, type OrderMode, type SortMemory } from './ordering';
-import { mosaic, solid } from './mosaic';
+import { compact } from './mosaic';
 import { orderedPack, pack } from './packing';
 import { fitted, matchSizes, scaleSelection, type SizeMode, type SizeSource } from './sizing';
 
@@ -73,13 +73,7 @@ function arrange(input: LayoutInput, operation: Exclude<LayoutOperation, { kind:
   const obstacles = data.nodes.filter(node => node.type !== 'group' && !ids.has(node.id));
   switch (operation.kind) {
     case 'pack': return { moved: pack(images, gap, obstacles, input.aspect), memory: input.memory };
-    case 'compact': {
-      // Keep a solid block exactly as it is, so repeating the action never lets sizes drift. Its groups are still fitted.
-      const moved = solid(selection, images, gap, obstacles, input.aspect)
-        ? new Map(selection.map(({ id, x, y, width, height }) => [id, { x, y, width, height }]))
-        : mosaic(images, gap, obstacles, input.aspect);
-      return { moved, memory: input.memory };
-    }
+    case 'compact': return { moved: compact(selection, images, gap, obstacles, input.aspect), memory: input.memory };
     case 'align': return { moved: alignImages(images, operation.mode, gap), memory: input.memory };
     case 'normalize': return { moved: matchSizes(images, operation.mode, input.source), memory: input.memory };
     case 'arrange': {

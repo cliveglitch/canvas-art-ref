@@ -172,6 +172,18 @@ test('Compact images stays put when its current shape fits between other cards',
   close(after.x, box.x); close(after.y, box.y);
 });
 
+test('repeating Compact images keeps a block far from the shape of the viewport when nothing closer fits', () => {
+  const column = count => randomImages(count).map((item, index) => ({ ...item, x: 0, y: index * 530 }));
+  const beside = [note('note', 560, 0, 500, 20000), note('below', 0, 8000, 500, 500)];
+  const poster = [image('poster', 0, 0, 220, 1500), ...Array.from({ length: 10 }, (_, index) => image(String(index), 300 + index * 120, 0))];
+  for (const [input, others] of [[column(3), beside], [column(6), beside], [column(12), beside], [poster, []]]) {
+    const natural = Object.fromEntries(input.map(({ id, width, height }) => [id, { width, height }]));
+    const press = cards => apply(cards, plan([...cards, ...others], { kind: 'compact' }, { gap: 20, aspect: 1.8, natural }).changes);
+    const once = press(input);
+    assert.deepEqual(press(once), once, input.length + ' images');
+  }
+});
+
 test('Compact images copes with one image, and with spacing wider than the images', () => {
   assert.deepEqual(plan([image('a', 5, 6)], { kind: 'compact' }, { gap: 20 }).changes.get('a'), { x: 5, y: 6, width: 100, height: 100 });
   const tiny = randomImages(25).map(item => ({ ...item, width: item.width / 20, height: item.height / 20 }));

@@ -17,10 +17,24 @@ const shapeWeight = .04, partShapeWeight = 1;
 const sliver = 3;
 
 /**
+ * Turn cards into one solid block. `images` are the same cards trimmed to their images. A block that is already solid stays exactly as
+ * it is, so repeating the action never lets sizes drift, unless its shape is far from the viewport's and a clearly closer one fits.
+ */
+export function compact(cards: NodeData[], images: NodeData[], gap: number, obstacles: Rect[] = [], aspect = 1): Map<string, Rect> {
+  const misshapen = (rects: Rect[]): number => { const box = bounds(rects); return Math.abs(Math.log(box.width / box.height / viewportShape(aspect))); };
+  const current = misshapen(cards), done = solid(cards, images, gap, obstacles);
+  if (!done || current > Math.log(3)) {
+    const moved = mosaic(images, gap, obstacles, aspect);
+    if (!done || misshapen([...moved.values()]) < current - Math.log(1.5)) return moved;
+  }
+  return new Map(cards.map(({ id, x, y, width, height }) => [id, { x, y, width, height }]));
+}
+
+/**
  * Arrange and resize images into one solid block without holes, near the viewport's shape. Images keep their proportions and,
  * as nearly as a solid block allows, their sizes relative to each other; together they cover the same area as before.
  */
-export function mosaic(images: NodeData[], gap: number, obstacles: Rect[] = [], aspect = 1): Map<string, Rect> {
+function mosaic(images: NodeData[], gap: number, obstacles: Rect[], aspect: number): Map<string, Rect> {
   const sorted = [...images].sort((a, b) => b.width * b.height - a.width * a.height || a.id.localeCompare(b.id));
   const box = bounds(images);
   const across = [...obstacles].sort((a, b) => a.x - b.x), down = [...obstacles].sort((a, b) => a.y - b.y);
@@ -39,17 +53,13 @@ export function mosaic(images: NodeData[], gap: number, obstacles: Rect[] = [], 
   return new Map(sorted.map((image, index) => [image.id, { ...rects[index]!, x: x + rects[index]!.x, y: y + rects[index]!.y }]));
 }
 
-/**
- * Whether cards already form a block with only the spacing between them, give or take rounding. `images` are the same cards trimmed
- * to their images. A block nothing like the viewport's shape doesn't count, such as a single long row.
- */
-export function solid(cards: NodeData[], images: NodeData[], gap: number, obstacles: Rect[], aspect = 1): boolean {
+/** Whether cards already form a block with only the spacing between them, give or take rounding, and are trimmed to their images. */
+function solid(cards: NodeData[], images: NodeData[], gap: number, obstacles: Rect[]): boolean {
   const box = bounds(cards), covered = cards.reduce((sum, card) => sum + (card.width + gap) * (card.height + gap), 0);
-  if (cards.length > 1 && Math.abs(Math.log(box.width / box.height / viewportShape(aspect))) > Math.log(3)) return false;
   // Rounding a card's shorter side can leave more to trim from its longer one, so the smaller of the two tells.
   if (cards.some(({ width, height }, index) => {
     const image = images[index]!, across = width - image.width, down = height - image.height, ratio = image.width / image.height;
-    return Math.min(across, across / ratio) > 1.5 || Math.min(down, down * ratio) > 1.5;
+    return Math.min(across, across / ratio) > 1.05 || Math.min(down, down * ratio) > 1.05;
   })) return false;
   // Most selections are nowhere near solid, which the area alone shows.
   if (Math.abs(covered / ((box.width + gap) * (box.height + gap)) - 1) > .1) return false;
@@ -150,8 +160,8 @@ class Block {
     images.forEach((image, index) => { this.slope[index] = image.width / image.height; });
     const halve = (items: number[], shape: number): Tree => items.length === 1 ? items[0]! : divide(items, images, gap, shape, halve);
     const rows = Array.from({ length: Math.min(this.count, 2 * Math.ceil(Math.sqrt(this.count))) }, (_, index) => inRows(images, gap, index + 1));
-    this.starts = [tree ?? halve(images.map((_, index) => index), shape), this.best(rows)];
-    this.load(this.best(this.starts));
+    this.starts = [tree ?? halve(images.map((_, index) => index), shape), this.lowestScoring(rows)];
+    this.load(this.lowestScoring(this.starts));
   }
 
   /** Every image's bounds from the block's top left corner. */
@@ -196,7 +206,7 @@ class Block {
     return best;
   }
 
-  private best(trees: Tree[]): Tree {
+  private lowestScoring(trees: Tree[]): Tree {
     const scores = trees.map(tree => { this.load(tree); return this.score(); });
     return trees[scores.indexOf(Math.min(...scores))]!;
   }

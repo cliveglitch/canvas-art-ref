@@ -4,8 +4,8 @@ import { keeps, seeded, viewportShape } from './search';
 const epsilon = 1e-6;
 /** How much a collage's shape counts next to its area: at 1 only the size shown in the viewport matters, at 0 only the area. */
 const shapeWeight = .15, rowsShapeWeight = .5;
-/** How many comparisons a search may make, whatever the number of images and other cards: a fraction of a second. */
-const searchSteps = 2.5e7;
+/** How many comparisons a search may make, whatever the number of images and other cards: a tenth of a second or so. */
+const searchSteps = 1e7;
 /** What placing an image costs besides comparisons, in the same unit. */
 const placementSteps = 25;
 
