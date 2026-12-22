@@ -30,7 +30,7 @@ _Avoid_: source resolution, intrinsic size
 ## Layout
 
 **Image action**:
-One user-facing layout operation on selected images: an arrangement, an alignment, a normalization, or Scale selection.
+One user-facing layout operation on selected images: an arrangement, an alignment, a normalization, Scale selection, or Compact images.
 
 **Layout plan**:
 Every position and size change one layout operation will make to a canvas, including the groups that must change to keep their cards inside.
@@ -39,6 +39,10 @@ _Avoid_: layout result, rectangles
 **Group fit**:
 The rule that sizes a group around all the cards it contains, innermost groups first, with fixed padding and edges rounded outward to whole canvas pixels. A group can grow or shrink, as PureRef groups adjust to their content.
 _Avoid_: group expansion, group padding
+
+**Compact images**:
+Arranging and resizing selected images into one solid block with only the spacing between them, keeping each image's proportions, their total area, and, as nearly as possible, their relative sizes. Unlike Optimal, which never changes a size.
+_Avoid_: collage, mosaic (outside code)
 
 **Optimize group**:
 Applying group fit to selected groups on demand, without moving any cards. Image actions apply it to the groups they touch.

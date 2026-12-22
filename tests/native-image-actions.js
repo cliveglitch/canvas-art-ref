@@ -1,5 +1,5 @@
 /* global app, nativeTest -- Obsidian CLI supplies app; tests/native-harness.js supplies nativeTest. */
-// All 18 image actions, first/average normalization, native undo/redo, addition order and menus.
+// All 19 image actions, first/average normalization, native undo/redo, addition order and menus.
 nativeTest('image actions', async t => {
   const { check, wait } = t;
   const actions = () => t.plugin().actions;
@@ -35,7 +35,7 @@ nativeTest('image actions', async t => {
   };
   const restore = async (ids = selectedIds) => { canvas.setData(structuredClone(baseline)); await wait(60); canvas.requestPushHistory.run(); select(ids); };
   const definitions = [
-    ['pack', 'pack-images'], ['name', 'arrange-images-by-name'], ['path', 'arrange-images-by-path'],
+    ['pack', 'pack-images'], ['compact', 'compact-images'], ['name', 'arrange-images-by-name'], ['path', 'arrange-images-by-path'],
     ['order', 'arrange-images-by-order'], ['addition', 'arrange-images-by-addition'], ['random', 'arrange-images-randomly'],
     ['left', 'align-images-left'], ['right', 'align-images-right'], ['top', 'align-images-top'], ['bottom', 'align-images-bottom'],
     ['stack', 'stack-images'], ['horizontal', 'distribute-images-horizontal'], ['vertical', 'distribute-images-vertical'],
@@ -114,12 +114,13 @@ nativeTest('image actions', async t => {
       check(rootTitles.filter(value => value === label).length === 1, label + ': appears once');
       check(item.submenu.items.filter(item => title(item)).length === expected, label + ': contains all expected controls');
     }
+    check(rootTitles.filter(value => value === 'Compact images').length === 1, 'Compact images: appears once');
     check(!rootTitles.includes('Copy image'), 'Copy image is not offered for several images');
     check(rootTitles.includes('Zoom to selection') && rootTitles.includes('Edit label') && rootTitles.includes('Remove'), 'All native group menu entries retained');
     await wait(30);
   } finally { menu?.hide(); }
   canvas.setReadonly(true);
-  check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'Read-only mode disables all 18 image commands');
+  check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'Read-only mode disables all 19 image commands');
   canvas.setReadonly(false); select([]);
   check(definitions.every(([, id]) => !app.commands.commands['canvas-art-ref:' + id].checkCallback(true)), 'All image commands remain selection-based');
   // Copy image and Copy as one image put PNGs on the clipboard, then the previous clipboard comes back.

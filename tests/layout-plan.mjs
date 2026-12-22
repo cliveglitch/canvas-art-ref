@@ -39,34 +39,86 @@ test('optimal packing responds to a wide or tall viewport', () => {
   assert.ok(wide.width / wide.height > tall.width / tall.height);
 });
 
-test('a wider viewport never gives a narrower optimal collage', () => {
-  let seed = 7;
+const randomImages = (count, seed = 7) => {
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (const count of [6, 17, 35, 80]) {
-    const input = Array.from({ length: count }, (_, index) => image(String(index), index * 50, 0, 120 + random() * 400, 120 + random() * 400));
-    let previous = 0;
-    for (let aspect = .5; aspect <= 3; aspect += .05) {
-      const box = api.bounds([...plan(input, { kind: 'pack' }, { gap: 24, aspect }).changes.values()]);
-      assert.ok(box.width / box.height >= previous - 1e-9, `${count} images: viewport ${aspect.toFixed(2)} gave a narrower collage`);
-      previous = box.width / box.height;
+  return Array.from({ length: count }, (_, index) => image(String(index), index * 50, 0, 120 + random() * 400, 120 + random() * 400));
+};
+/** The share of the collage's box covered by images, counting the spacing after each as covered. */
+const filled = (rects, gap) => {
+  const box = api.bounds(rects);
+  return rects.reduce((sum, rect) => sum + (rect.width + gap) * (rect.height + gap), 0) / ((box.width + gap) * (box.height + gap));
+};
+
+test('optimal packing leaves little empty space, near the shape of the viewport', () => {
+  const columns = randomImages(45).map(item => ({ ...item, width: 400 }));
+  for (const [input, least] of [[randomImages(17), .92], [randomImages(45), .91], [randomImages(80), .91], [columns, .97]]) {
+    for (const aspect of [.6, 1, 1.8]) {
+      const rects = [...plan(input, { kind: 'pack' }, { gap: 24, aspect }).changes.values()], box = api.bounds(rects);
+      assert.ok(filled(rects, 24) >= least, `${input.length} images fill only ${filled(rects, 24)}`);
+      assert.ok(Math.abs(Math.log(box.width / box.height / aspect)) < .3, `${box.width / box.height} for a viewport of ${aspect}`);
     }
   }
 });
 
-test('packing and sorted arrangements of a very large selection stay fast and never overlap', () => {
+test('sorted arrangements follow the viewport instead of the current spread', () => {
+  const box = api.bounds([...plan(Array.from({ length: 30 }, (_, index) => image(String(index), index * 500)), { kind: 'arrange', mode: 'name' }, { gap: 10, aspect: 1.2 }).changes.values()]);
+  assert.deepEqual([box.width, box.height], [650, 540]);
+});
+
+test('Compact images forms a solid block, keeping proportions, total area and relative sizes', () => {
+  const input = randomImages(30);
+  input[0].width = 1400; input[0].height = 1000;
+  for (const gap of [0, 24]) {
+    const { changes } = plan(input, { kind: 'compact' }, { gap, aspect: 1.6 }), rects = [...changes.values()];
+    close(filled(rects, gap), 1);
+    for (const [index, rect] of rects.entries()) for (const other of rects.slice(0, index)) assert.equal(overlaps(rect, other, gap - 1e-6), false);
+    const total = list => list.reduce((sum, rect) => sum + rect.width * rect.height, 0);
+    assert.ok(Math.abs(total(rects) / total(input) - 1) < 1e-6);
+    for (const original of input) {
+      const rect = changes.get(original.id), scale = rect.width / original.width;
+      close(rect.width / rect.height, original.width / original.height);
+      assert.ok(scale > .7 && scale < 1.4, `${original.id} was scaled by ${scale}`);
+    }
+    const box = api.bounds(rects);
+    assert.ok(Math.abs(Math.log(box.width / box.height / 1.6)) < .4);
+  }
+});
+
+test('Compact images leaves a solid block alone, avoids other cards and refits the group', () => {
+  const input = [group('g', -100, -100, 9000, 2000), ...randomImages(20)];
+  const changes = plan(input, { kind: 'compact' }, { gap: 20 }).changes;
+  // Canvas keeps whole pixels.
+  const applied = input.map(node => ({ ...node, ...Object.fromEntries(Object.entries(changes.get(node.id)).map(([key, value]) => [key, Math.round(value)])) }));
+  for (const [id, rect] of plan(applied, { kind: 'compact' }, { gap: 20 }).changes) {
+    const before = applied.find(node => node.id === id);
+    for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(rect[key] - before[key]) <= 3, `${id} ${key} changed`);
+  }
+  const box = api.bounds([...changes].filter(([id]) => id !== 'g').map(([, rect]) => rect));
+  close(changes.get('g').x, Math.floor(box.x - 20)); close(changes.get('g').y, Math.floor(box.y - 40));
+  const context = note('context', 200, 200);
+  for (const [id, rect] of plan([...input, context], { kind: 'compact' }, { gap: 20 }).changes) if (id !== 'g') assert.equal(overlaps(rect, context, 20 - 1e-6), false);
+});
+
+test('Compact images copes with one image, and with spacing wider than the images', () => {
+  assert.deepEqual(plan([image('a', 5, 6)], { kind: 'compact' }, { gap: 20 }).changes.get('a'), { x: 5, y: 6, width: 100, height: 100 });
+  const tiny = randomImages(25).map(item => ({ ...item, width: item.width / 20, height: item.height / 20 }));
+  for (const rect of plan(tiny, { kind: 'compact' }, { gap: 200 }).changes.values()) assert.ok(rect.width > 0 && rect.height > 0 && Number.isFinite(rect.x + rect.y));
+});
+
+test('packing, compacting and sorting a very large selection stay fast and never overlap', () => {
   let seed = 1;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const input = Array.from({ length: 1500 }, (_, index) => image(String(index), index % 40 * 400, Math.floor(index / 40) * 600, 80 + random() * 600, 200 + random() * 500));
   const obstacle = note('obstacle', 2000, 2000, 800, 800);
-  for (const operation of [{ kind: 'pack' }, { kind: 'arrange', mode: 'order' }]) {
+  for (const operation of [{ kind: 'pack' }, { kind: 'compact' }, { kind: 'arrange', mode: 'order' }]) {
     const started = performance.now();
     const rects = [...plan([...input, obstacle], operation, { gap: 24, aspect: 1.8 }).changes.values()];
     // Generous bound: the previous packing took minutes at this size.
     assert.ok(performance.now() - started < 10000, 'arranging 1500 images took too long');
     assert.equal(rects.length, input.length);
     for (let a = 0; a < rects.length; a++) {
-      assert.equal(overlaps(rects[a], obstacle, 24), false);
-      for (let b = a + 1; b < rects.length; b++) if (overlaps(rects[a], rects[b], 24)) assert.fail(`images ${a} and ${b} overlap`);
+      assert.equal(overlaps(rects[a], obstacle, 24 - 1e-6), false);
+      for (let b = a + 1; b < rects.length; b++) if (overlaps(rects[a], rects[b], 24 - 1e-6)) assert.fail(`images ${a} and ${b} overlap`);
     }
   }
 });

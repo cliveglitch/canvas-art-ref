@@ -1,8 +1,8 @@
 import type { Menu } from 'obsidian';
 import { submenu, type Board } from '../canvas/adapter';
-import { optimizeGroups, sections, type ImageActions } from '../canvas/image-actions';
+import { compactImages, optimizeGroups, sections, type ImageActions } from '../canvas/image-actions';
 
-/** Add the image action submenus and Optimize group to a canvas context menu, acting on the cards selected as it opens. */
+/** Add the image action submenus, Compact images and Optimize group to a canvas context menu, acting on the cards selected as it opens. */
 export function actionMenu(menu: Menu, board: Board, actions: ImageActions, clicked?: string): void {
   if (actions.available(board, 'images', clicked)) {
     const selection = actions.targets(board, 'images', clicked);
@@ -22,6 +22,7 @@ export function actionMenu(menu: Menu, board: Board, actions: ImageActions, clic
         }
       });
     }
+    menu.addItem(item => item.setTitle(compactImages.title).setIcon('layout-dashboard').onClick(() => actions.run(board, compactImages, selection)));
   }
   if (actions.available(board, 'groups', clicked)) {
     const groups = actions.targets(board, 'groups', clicked);

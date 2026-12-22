@@ -13,14 +13,16 @@ Create an Obsidian group or make a selection with your cursor and right click it
 | **Arrange images** | Optimal, By name, By path, By order, By addition, Randomly |
 | **Align images** | Left, Right, Top, Bottom, Stack, Distribute horizontal, Distribute vertical |
 | **Normalize images** | Height, Width, Size, Area, Scale, Scale selection… |
+| **Compact images** | Arrange and resize images into one solid block |
 | **Optimize group** | Fit a group's boundary to its contents |
 
 ![Normalize images → Height, then Arrange images → By name](docs/images/normalize.gif)
 
-- **Optimal** packs images into the collage that shows them largest when zoomed to fit the current view, around any other cards.
-- **By name**, **By path**, **By order**, **By addition** and **Randomly** lay images out in rows. Repeat a sort to reverse it.
+- **Optimal** packs images into the smallest box it can find without changing their sizes, close to the shape of the current view and around any other cards.
+- **By name**, **By path**, **By order**, **By addition** and **Randomly** lay images out in rows, as long as suits the shape of the current view. Repeat a sort to reverse it.
 - **By order** follows selection order: selected cards first, then each group's images top to bottom, left to right. **By addition** follows the order the plugin first saw each card.
 - **Normalize** matches the **From first** image or the **Average**, chosen at the top of the submenu. **Size** matches the longest side; **Scale** matches size relative to each image's resolution.
+- **Compact images** does it all at once: it arranges and resizes images into a solid block with no holes, only the spacing set in settings, and fits the group around it. Images are never cropped, and sizes change as little as possible, so images you made bigger stay bigger. Resize the important ones first.
 - **Stack** piles images on their shared center. **Distribute** lines them up with the spacing set in settings.
 
 ![Optimize group shrinks a loose group to fit its images](docs/images/optimize-group.gif)
