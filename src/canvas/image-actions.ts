@@ -51,11 +51,12 @@ export const sections: ImageActionSection[] = [
     images('Scale selection…', 'scale-images', 'Scale selected images', 'ask-percent'),
   ] },
 ];
+export const compactImages = images('Compact images', 'compact-images', 'Compact selected images', { kind: 'compact' });
 export const optimizeGroups: ImageActionEntry = { title: 'Optimize group', id: 'optimize-groups', name: 'Optimize selected groups', target: 'groups', operation: { kind: 'optimize-groups' } };
 
 /** Every image action and Optimize group: what each applies to, when it is available, and running it as one native undo step. */
 export class ImageActions {
-  readonly entries: readonly ImageActionEntry[] = [...sections.flatMap(section => section.entries), optimizeGroups];
+  readonly entries: readonly ImageActionEntry[] = [...sections.flatMap(section => section.entries), compactImages, optimizeGroups];
   private enabled = true;
   // Reverse on repeat remembers the last applied sort for each open canvas file.
   private memories = new WeakMap<Board, { path: string; memory?: SortMemory }>();

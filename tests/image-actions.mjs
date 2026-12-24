@@ -24,7 +24,7 @@ test('the catalog offers every image action and Optimize group as one command ea
   assert.deepEqual(actions.entries.map(entry => entry.id), [
     'pack-images', 'arrange-images-by-name', 'arrange-images-by-path', 'arrange-images-by-order', 'arrange-images-by-addition', 'arrange-images-randomly',
     'align-images-left', 'align-images-right', 'align-images-top', 'align-images-bottom', 'stack-images', 'distribute-images-horizontal', 'distribute-images-vertical',
-    'match-image-height', 'match-image-width', 'match-image-size', 'match-image-area', 'normalize-image-scale', 'scale-images', 'optimize-groups',
+    'match-image-height', 'match-image-width', 'match-image-size', 'match-image-area', 'normalize-image-scale', 'scale-images', 'compact-images', 'optimize-groups',
   ]);
   assert.deepEqual(sections.map(section => [section.title, section.entries.length]), [['Arrange images', 6], ['Align images', 7], ['Normalize images', 6]]);
 });
@@ -105,7 +105,7 @@ test('arranging by addition follows the order cards were first seen, not their d
   assert.deepEqual(data.additions('Board.canvas'), ['first', 'second', 'third']);
   board.selection = new Set(['third', 'first', 'second']);
   await run(board, 'arrange-images-by-addition');
-  assert.deepEqual(['first', 'second', 'third'].map(id => board.nodes.find(node => node.id === id).y), [0, 110, 220]);
+  assert.deepEqual(board.nodes.filter(node => node.type === 'file').sort((a, b) => a.y - b.y || a.x - b.x).map(node => node.id), ['first', 'second', 'third']);
 });
 
 test('Optimize group fits only the selected groups, without moving cards', async () => {

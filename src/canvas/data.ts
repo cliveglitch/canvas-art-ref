@@ -1,5 +1,6 @@
 /** The stable `.canvas` file format, and geometry on it. Nothing here depends on Obsidian's runtime. */
-export interface Rect { x: number; y: number; width: number; height: number }
+export interface Size { width: number; height: number }
+export interface Rect extends Size { x: number; y: number }
 export interface NodeData extends Rect {
   id: string;
   type: string;
@@ -49,4 +50,19 @@ export function bounds(rects: Rect[]): Rect {
     right = Math.max(right, rect.x + rect.width); bottom = Math.max(bottom, rect.y + rect.height);
   }
   return { x, y, width: right - x, height: bottom - y };
+}
+
+/** Whether two rectangles are closer than `gap`; a negative gap allows that much real overlap. */
+export const overlaps = (a: Rect, b: Rect, gap: number): boolean =>
+  a.x < b.x + b.width + gap && a.x + a.width + gap > b.x && a.y < b.y + b.height + gap && a.y + a.height + gap > b.y;
+
+/** Move a rectangle right (`x`) or down (`y`) until it is clear of every obstacle. Obstacles must be sorted along that axis. */
+export function slide(rect: Rect, obstacles: Rect[], gap: number, axis: 'x' | 'y'): Rect {
+  const result = { ...rect }, side = axis === 'x' ? 'width' : 'height';
+  // One pass is enough: an obstacle already passed can't be reached again by moving further.
+  for (const obstacle of obstacles) {
+    if (obstacle[axis] >= result[axis] + result[side] + gap) break;
+    if (overlaps(result, obstacle, gap)) result[axis] = obstacle[axis] + obstacle[side] + gap;
+  }
+  return result;
 }

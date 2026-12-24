@@ -1,20 +1,20 @@
-import { contains, type CanvasData, type NodeData, type Rect } from '../canvas/data';
+import { contains, type CanvasData, type NodeData, type Rect, type Size } from '../canvas/data';
 import { alignImages, type AlignMode } from './alignment';
 import { fitGroups } from './groups';
 import { sortImages, type OrderMode, type SortMemory } from './ordering';
+import { compact } from './mosaic';
 import { orderedPack, pack } from './packing';
 import { fitted, matchSizes, scaleSelection, type SizeMode, type SizeSource } from './sizing';
 
 /** One layout operation on a canvas. */
 export type LayoutOperation =
   | { kind: 'pack' }
+  | { kind: 'compact' }
   | { kind: 'arrange'; mode: OrderMode }
   | { kind: 'align'; mode: AlignMode }
   | { kind: 'normalize'; mode: SizeMode }
   | { kind: 'scale'; percent: number }
   | { kind: 'optimize-groups' };
-
-export interface Size { width: number; height: number }
 
 export interface LayoutInput {
   /** The canvas as it is now. */
@@ -25,7 +25,7 @@ export interface LayoutInput {
   /** Natural size by image file path, for every selected image. Not needed by Scale selection or Optimize group. */
   sizes?: ReadonlyMap<string, Size>;
   gap?: number;
-  /** Viewport width divided by height, which Optimal packs for. */
+  /** Viewport width divided by height, which arrangements and Compact images lean towards. */
   aspect?: number;
   source?: SizeSource;
   additions?: readonly string[];
@@ -73,11 +73,12 @@ function arrange(input: LayoutInput, operation: Exclude<LayoutOperation, { kind:
   const obstacles = data.nodes.filter(node => node.type !== 'group' && !ids.has(node.id));
   switch (operation.kind) {
     case 'pack': return { moved: pack(images, gap, obstacles, input.aspect), memory: input.memory };
+    case 'compact': return { moved: compact(selection, images, gap, obstacles, input.aspect), memory: input.memory };
     case 'align': return { moved: alignImages(images, operation.mode, gap), memory: input.memory };
     case 'normalize': return { moved: matchSizes(images, operation.mode, input.source), memory: input.memory };
     case 'arrange': {
       const sorted = sortImages(images, operation.mode, input.additions ?? [], input.memory, input.random);
-      return { moved: orderedPack(sorted.images, gap, obstacles), memory: sorted.memory };
+      return { moved: orderedPack(sorted.images, gap, obstacles, input.aspect), memory: sorted.memory };
     }
   }
 }

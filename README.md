@@ -2,7 +2,7 @@
 
 Inspired by [PureRef](https://www.pureref.com/handbook/images/organize/), you can use obsidian canvases with this plugin to easily manage references.
 
-![Arrange images → Optimal turns a messy pile of references into a packed collage](docs/images/arrange.gif)
+![Arrange images → Optimal packs a messy group of references into a small box](docs/images/arrange.gif)
 
 ## Image actions
 
@@ -13,34 +13,46 @@ Create an Obsidian group or make a selection with your cursor and right click it
 | **Arrange images** | Optimal, By name, By path, By order, By addition, Randomly |
 | **Align images** | Left, Right, Top, Bottom, Stack, Distribute horizontal, Distribute vertical |
 | **Normalize images** | Height, Width, Size, Area, Scale, Scale selection… |
+| **Compact images** | Arrange and resize images into one solid block |
 | **Optimize group** | Fit a group's boundary to its contents |
 
-![Normalize images → Height, then Arrange images → By name](docs/images/normalize.gif)
+![Normalize images → Height, then Arrange images, turns a pile of images into even rows](docs/images/normalize.gif)
 
-- **Optimal** packs images into the collage that shows them largest when zoomed to fit the current view, around any other cards.
+- **Optimal** packs images into the smallest box it can find without changing how large they appear. It trims blank space in their cards and works around other cards.
 - **By name**, **By path**, **By order**, **By addition** and **Randomly** lay images out in rows. Repeat a sort to reverse it.
-- **By order** follows selection order: selected cards first, then each group's images top to bottom, left to right. **By addition** follows the order the plugin first saw each card.
-- **Normalize** matches the **From first** image or the **Average**, chosen at the top of the submenu. **Size** matches the longest side; **Scale** matches size relative to each image's resolution.
+- **By order** follows the order you selected the cards in. **By addition** follows the order the plugin first saw each card.
+- **Normalize** matches the **From first** image or the **Average**, chosen at the top of the submenu. **Size** matches the longest side. **Scale** matches size relative to each image's resolution.
 - **Stack** piles images on their shared center. **Distribute** lines them up with the spacing set in settings.
 
 ![Optimize group shrinks a loose group to fit its images](docs/images/optimize-group.gif)
 
 **Optimize group** fits a group around everything fully inside it, including notes and nested groups, without moving its contents.
 
-## Copy image
+## Compact images
 
-Right-click a single image and choose **Copy image** to put it on the system clipboard, ready to paste into a painting app, chat or browser. Ctrl+C stays Canvas's own copy of cards.
+Right-click a group or selection and choose **Compact images** to arrange and resize everything in one step.
 
-Images are copied as PNG at their full resolution. Animated GIFs copy their first frame.
+![Compact images turns a group with images of different sizes into one solid block](docs/images/compact.gif)
 
-Select several images, cards or a group and choose **Copy as one image** to copy them as a single picture that looks like the canvas: group frames and names, image frames and file names, and text cards, notes and links in your theme's colors. A group brings everything fully inside it. Empty space is transparent.
+- Images form a solid block with only the spacing set in settings between them, and the group is fitted around it.
+- Bigger images stay bigger as far as a solid block allows, so enlarge the important ones first.
+- Images are never cropped.
 
-- Card text keeps its headings, emphasis, lists, checkboxes, quotes and code. Images and other media embedded in notes, note properties, and link previews are left out; a link card shows its address.
-- Turn off **Copy cards and groups** in settings to copy only the images, without frames or names.
-- Turn off **Copy image file names** to leave the names above images out, and set **Copy as one image margin** (16 canvas pixels by default) for transparent space around the picture.
-- The picture matches the resolution of the sharpest image, and is at least twice canvas size when it has cards, up to the **Copy as one image size** setting (4096 pixels on the longest side by default). Larger sizes take longer to copy and paste.
+## Copy images
 
-Both are the **Copy selected images** command, so one hotkey, set in **Settings → Hotkeys**, does either: a single image is copied as itself, and anything more as one image.
+Right-click what you want to copy, then paste it into a painting app, chat, browser or another canvas:
+
+| Menu | Selection | Result |
+| --- | --- | --- |
+| **Copy image** | One image | The image as a PNG at full resolution |
+| **Copy as one image** | Several cards or a group | One picture that looks like the canvas |
+
+![Copy as one image copies a group, which is then pasted back as a single image](docs/images/copy.gif)
+
+- **Copy as one image** includes groups, names, text cards, notes and links in your theme's colors. Empty space is transparent. Media embedded in notes and link previews are left out.
+- In settings you can leave out cards, groups and file names, and change the margin and the maximum size.
+- Animated GIFs copy their first frame.
+- To copy with a hotkey, assign one to **Copy selected images** in **Settings → Hotkeys**. Ctrl+C still copies cards as usual.
 
 ## Asset folders
 

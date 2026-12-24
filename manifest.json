@@ -1,7 +1,7 @@
 {
   "id": "canvas-art-ref",
   "name": "Canvas Art Ref",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minAppVersion": "1.12.3",
   "description": "Arrange, resize and copy reference images, and choose asset folders, in native Canvas.",
   "author": "cliveglitch",
