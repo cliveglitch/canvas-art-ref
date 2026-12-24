@@ -40,4 +40,4 @@ The community directory's review verifies that the release build matches the com
 
 ## README images
 
-The GIFs and screenshots in `docs/images` were captured from a 1200 × 800 Obsidian window. `docs/listing` holds 1200 × 800 screenshots for the community directory listing.
+The GIFs in `docs/images` are 1907 × 1002 recordings, and the folders screenshot comes from a 1200 × 800 Obsidian window. `docs/listing` holds 1200 × 800 screenshots for the community directory listing.
